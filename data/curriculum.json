@@ -1,0 +1,21 @@
+{
+  "curriculum": "Philippines DepEd MATATAG",
+  "grade": 4,
+  "learningArea": "Mathematics",
+  "room": "Prologue - The Welcome Workshop",
+  "note": "v0.1 question data. Numbers are generated at runtime from these templates, so every playthrough differs.",
+  "competencies": {
+    "placeValue": "Q1 Number and Algebra: read, write and identify the place value and value of digits in numbers up to 10,000",
+    "expanded": "Q1 Number and Algebra: write numbers up to 10,000 in standard and expanded form",
+    "rounding": "Q1 Number and Algebra: round numbers to the nearest ten and hundred",
+    "addition": "Q1 Number and Algebra: add whole numbers with and without regrouping",
+    "missingAddend": "Q1 Number and Algebra: find the missing addend in an addition sentence"
+  },
+  "wordTemplates": [
+    "Maestro Numerio sorted {a} brass screws and {b} copper screws. How many screws are there in all?",
+    "The Archive library has {a} old maps and {b} star charts. How many papers is that altogether?",
+    "Pip counted {a} gears on Monday and {b} gears on Tuesday. How many gears did Pip count?",
+    "A barangay school donated {a} pencils and {b} crayons to the workshop. How many items were given?",
+    "The workshop clock ticked {a} times before lunch and {b} times after. How many ticks in all?"
+  ]
+}
