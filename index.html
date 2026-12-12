@@ -14,24 +14,34 @@
 <canvas id="scene" aria-label="3D puzzle box"></canvas>
 <header id="hud">
   <div class="brand"><b>MATHBOX</b><small>The Welcome Workshop</small></div>
-  <div id="boxinfo"><span id="boxname">Box 1 of 3</span><span id="lamps"></span></div>
-  <div class="tools"><button id="snd" title="Sound">🔊</button><button id="restart" title="Restart">↺</button></div>
+  <div id="boxinfo"><span id="boxname">Box 1 of 4</span><span id="boxsub">The Greeting Dial</span><span id="lamps"></span></div>
+  <div class="tools">
+    <button id="bag" type="button" title="Curator's Bag">Bag <em id="bagcount"></em></button>
+    <button id="snd" type="button" title="Sound">🔊</button>
+    <button id="restart" type="button" title="Restart">↺</button>
+  </div>
 </header>
-<div id="pip" role="status"><span class="pipdot"></span><p id="piptext"></p></div>
+<div id="bagpop" hidden>
+  <h3>Curator's Bag</h3>
+  <div id="baglist"></div>
+  <p id="bagnote">Tap a slot on the box, then tap the item that fits.</p>
+  <button id="bagclose" type="button">Close</button>
+</div>
+<div id="pip" role="status"><b class="pipname">Pip</b><p id="piptext"></p></div>
 <div id="tip">Drag to turn the box · Tap a glowing part to look closer</div>
 <section id="panel" hidden aria-live="polite">
   <div class="ptop"><h2 id="ptitle"></h2><small id="pcomp"></small></div>
   <p id="pq"></p>
   <p id="phow"></p>
   <p id="pfb"></p>
-  <div class="pbtns"><button id="back">◀ Back</button><button id="try">Try it ✓</button></div>
+  <div class="pbtns"><button id="back" type="button">◀ Back</button><button id="try" type="button">Try it ✓</button></div>
 </section>
 <div id="done" hidden>
   <div class="card">
     <div class="frag"></div>
-    <h1>Prologue complete!</h1>
+    <h1>Floor 1 complete!</h1>
     <p id="donetext"></p>
-    <button id="again">Play again ↺</button>
+    <button id="again" type="button">Play again ↺</button>
   </div>
 </div>
 <div id="loading">Opening the Archive…</div>

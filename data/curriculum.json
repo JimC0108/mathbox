@@ -9,6 +9,7 @@
     "expanded": "Q1 Number and Algebra: write numbers up to 10,000 in standard and expanded form",
     "rounding": "Q1 Number and Algebra: round numbers to the nearest ten and hundred",
     "addition": "Q1 Number and Algebra: add whole numbers with and without regrouping",
+    "subtraction": "Q1 Number and Algebra: subtract whole numbers with regrouping",
     "missingAddend": "Q1 Number and Algebra: find the missing addend in an addition sentence"
   },
   "wordTemplates": [
