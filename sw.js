@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION when files change.
-const VERSION = 'mathbox-v0.6.0-title-flow';
+const VERSION = 'mathbox-v0.7.0-hud-title';
 const FILES = ['./', './index.html', './manifest.webmanifest', './src/style.css', './src/main.js', './src/questions.js',
   './src/save.js', './src/floors.js', './src/story.js', './src/art.js', './src/boxstyle.js', './src/rooms/shell.js',
   './assets/scenes/prologue.webp', './assets/scenes/floor-1.webp', './assets/scenes/floor-2.webp', './assets/scenes/floor-3.webp',

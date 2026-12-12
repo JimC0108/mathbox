@@ -14,12 +14,16 @@
 <canvas id="scene" aria-label="3D puzzle box"></canvas>
 <header id="hud">
   <div class="brand">
-    <button id="archive" type="button" title="Archive map and fragments">◈ <em id="fragcount">0/10</em></button>
-    <button id="roomback" type="button" hidden>◀ Room</button>
+    <div class="brandnav">
+      <button id="archive" type="button" title="Archive map and fragments">◈ <em id="fragcount">0/10</em></button>
+      <button id="roomback" type="button" hidden>◀ Room</button>
+      <button id="totitle" type="button" title="Back to Title Screen" aria-label="Back to Title Screen">Title</button>
+    </div>
     <b>MATHBOX</b><small id="floorname">The Welcome Workshop</small>
   </div>
   <div id="boxinfo"><span id="boxname">The Welcome Workshop</span><span id="boxsub">The Greeting Dial</span><span id="lamps"></span></div>
   <div class="tools">
+    <button id="settingsbtn" type="button" title="Settings" aria-label="Settings">Settings</button>
     <button id="bag" type="button" title="Curator's Bag">Bag <em id="bagcount"></em></button>
     <button id="snd" type="button" title="Sound">🔊</button>
     <button id="restart" type="button" title="Restart">↺</button>
@@ -60,20 +64,20 @@
       <button id="tsettings" type="button">Settings</button>
     </nav>
   </div>
-  <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settingstitle" hidden>
+</section>
+<div id="settings" role="dialog" aria-modal="true" aria-labelledby="settingstitle" hidden>
     <div class="spanel">
       <h2 id="settingstitle">Settings</h2>
       <div class="torn small" aria-hidden="true"><i></i><b></b><i></i></div>
       <div class="srow"><span>Sound</span><button id="ssound" type="button" aria-pressed="true">On</button></div>
       <div class="srow"><span>Progress</span><button id="sreset" type="button">Reset Progress</button></div>
       <div id="sconfirm" class="sconfirm" hidden>
-        <p>Erase all progress and begin again? This cannot be undone.</p>
+        <p>Erase every solved box, every Fragment, your floor, and the prologue? This cannot be undone.</p>
         <div class="sbtns"><button id="sresetyes" type="button">Yes, reset</button><button id="sresetno" type="button">Keep playing</button></div>
       </div>
       <button id="sclose" class="sdone" type="button">Close</button>
     </div>
-  </div>
-</section>
+</div>
 <div id="toast" hidden>
   <b id="toasttitle"></b>
   <p id="toastbody"></p>

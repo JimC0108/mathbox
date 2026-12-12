@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import {
   LEGACY_KEY, SAVE_KEY, BACKUP_KEY, emptySave, loadGame, applyWrites, migrateLegacyToV1, v1ToV2, hasProgress,
+  resetProgress, titleReadout,
 } from '../src/save.js';
 import { FLOOR1_MECH_IDS, FLOOR1_STORY } from '../src/floors.js';
 
@@ -8,6 +9,8 @@ function memory(seed = {}) {
   const data = { ...seed };
   return {
     data,
+    get length() { return Object.keys(data).length; },
+    key(i) { return Object.keys(data)[i] ?? null; },
     getItem(k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
     setItem(k, v) { data[k] = String(v); },
     removeItem(k) { delete data[k]; },
@@ -109,5 +112,63 @@ export function runSaveTests(check) {
     const c = emptySave(); c.floors[1].box = 1;
     if (!hasProgress(c)) throw new Error('box advance is progress');
     if (hasProgress(null)) throw new Error('null save');
+    const upstairs = emptySave(); upstairs.floor = 2;
+    if (!hasProgress(upstairs)) throw new Error('a later floor is progress');
+  });
+
+  check('returning to the title keeps fragments, floor, and solved boxes', () => {
+    const save = emptySave();
+    save.floor = 3;
+    save.fragments = [1, 2];
+    save.placed = [1, 2];
+    save.keys = ['floor2Key', 'floor3Key'];
+    save.story.seen = ['p0.coldopen', 'f1.claim', 'f2.claim'];
+    save.floors[3].box = 1;
+    save.floors[3].solved = ['f3b1m1'];
+    const before = JSON.stringify(save);
+    const card = titleReadout(save);
+    if (JSON.stringify(save) !== before) throw new Error('title return mutated the save');
+    if (card.label !== 'Continue') throw new Error(card.label);
+    if (card.fragmentText !== '2 / 10 Fragments') throw new Error(card.fragmentText);
+    if (card.floorText !== 'Floor III — The Gear Gallery') throw new Error(card.floorText);
+    if (save.floors[3].solved.join() !== 'f3b1m1') throw new Error('solved lamps were cleared');
+    const fresh = titleReadout(emptySave());
+    if (fresh.label !== 'Play' || fresh.fragmentText !== '0 / 10 Fragments') throw new Error(fresh.fragmentText);
+    if (fresh.floorText !== 'Floor I — The Welcome Workshop') throw new Error(fresh.floorText);
+  });
+
+  check('reset progress wipes the save, legacy, and backup, and leaves sound', () => {
+    const progressed = emptySave();
+    progressed.floor = 3;
+    progressed.fragments = [1, 2];
+    progressed.placed = [1, 2];
+    progressed.keys = ['floor2Key', 'floor3Key'];
+    progressed.story.seen = ['p0.coldopen', 'p1.premise', 'f1.claim'];
+    progressed.floors[1].done = true;
+    progressed.floors[1].solved = ['b1m1'];
+    progressed.floors[3].solved = ['f3b1m1'];
+    const legacy = JSON.stringify({ box: 2, done: false, solved: [] });
+    const store = memory({
+      [SAVE_KEY]: JSON.stringify(progressed),
+      [LEGACY_KEY]: legacy,
+      [BACKUP_KEY]: legacy,
+      'mathbox.sound': 'off',
+      'mathbox.extra': 'stale',
+      'other-app': 'keep',
+    });
+    const { save, errors } = resetProgress(store);
+    if (errors.length) throw new Error(errors.join('; '));
+    const card = titleReadout(save);
+    if (card.label !== 'Play' || card.fragmentText !== '0 / 10 Fragments' || card.floorText !== 'Floor I — The Welcome Workshop') {
+      throw new Error(`${card.label} ${card.floorText} ${card.fragmentText}`);
+    }
+    if (save.story.seen.length || save.floors[3].solved.length) throw new Error('in-memory save was not empty');
+    if (store.getItem(LEGACY_KEY) != null || store.getItem(BACKUP_KEY) != null) throw new Error('legacy save survived');
+    if (store.getItem('mathbox.extra') != null) throw new Error('extra mathbox key survived');
+    if (store.getItem('mathbox.sound') !== 'off') throw new Error('sound preference was wiped');
+    if (store.getItem('other-app') !== 'keep') throw new Error('unrelated key was wiped');
+    const again = loadGame(store);
+    if (again.migrated || hasProgress(again.save) || again.save.story.seen.length) throw new Error('progress came back after reset');
+    if (titleReadout(again.save).label !== 'Play') throw new Error('reloaded title is not fresh');
   });
 }
