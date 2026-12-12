@@ -342,7 +342,7 @@ export function createArt({ onBox, onDoor, onPip, canAct }) {
         glow(p.x, p.y, (l.r / 100) * W * 0.32, '255,236,190', 0.32 * flick);
       });
       // the lit box breathes a soft magic light
-      if (def.boxes && key !== 'prologue') {
+      if (def.boxes && key !== 'prologue' && root.dataset.mode !== 'title') {
         def.boxes.forEach((s, i) => {
           const st = states[i];
           if (st !== 'active' && st !== 'solved') return;
