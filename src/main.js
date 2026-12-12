@@ -1,7 +1,7 @@
 // MathBox — Prologue and Floors 1–3. Plain JS + local Three.js, no build step.
 import * as THREE from './vendor/three.module.js';
 import { generate, setData, fmt, clueQuestion } from './questions.js';
-import { SAVE_KEY, LEGACY_KEY, emptySave, loadGame, applyWrites, isFragmentId, fragmentNumber, isKeyId } from './save.js';
+import { SAVE_KEY, LEGACY_KEY, emptySave, loadGame, applyWrites, isFragmentId, fragmentNumber, isKeyId, hasProgress } from './save.js';
 import { FLOORS, ITEMS, floorByNumber, TOWER, ROMAN } from './floors.js';
 import { BEATS, FRAGMENT_CODEX, see } from './story.js';
 import { SLOTS, buildRoom } from './rooms/shell.js';
@@ -1163,6 +1163,7 @@ function setViewClass() {
   document.body.classList.toggle('view-room', view === 'room');
   document.body.classList.toggle('view-inspect', view === 'inspect');
   document.body.classList.toggle('view-prologue', view === 'prologue');
+  document.body.classList.toggle('view-title', view === 'title');
 }
 function blockerItem() {
   if (!boxes.length || mode === 'casket') return null;
@@ -1461,6 +1462,14 @@ async function openLid(b) {
   Snd.open();
   await tween(1000, (p) => { b.lid.rotation.x = -1.95 * p; });
 }
+async function closeLid(b, animate) {
+  const r0 = b.lid.rotation.x;
+  if (animate && r0 < -0.01) {
+    await tween(480, (p) => { b.lid.rotation.x = r0 * (1 - p); });
+    Snd.click();
+  }
+  b.lid.rotation.x = 0;
+}
 async function pullBack(b) {
   const tt = new THREE.Vector3(0, restY(b) * 0.9, 0);
   const d1 = overviewDist(b) * 1.15;
@@ -1508,6 +1517,7 @@ async function enterInspect(i) {
   focus = i;
   const b = boxes[i];
   const d = b.display;
+  if (!clearing) b.lid.rotation.x = 0; // re-inspecting a solved box: lid closed, lamps still lit
   // The box is inspected on its own, centred, over the dimmed painting. It never travels through the room.
   d.position.set(0, 0, 0);
   d.rotation.set(0, 0, 0);
@@ -1550,6 +1560,7 @@ async function exitInspect() {
     d.position.y = lerp(0, -0.3, p);
   });
   d.visible = false;
+  if (!clearing) b.lid.rotation.x = 0;
   view = 'room';
   mode = 'overview';
   cam.offY = 0;
@@ -1743,6 +1754,8 @@ async function onCleared() {
       return;
     }
     busy = false;
+    await wait(420);
+    await closeLid(b, true); // unlock celebration over: the box settles closed
     if (reward === 'fragment') {
       if (view === 'inspect') await exitInspect();
       await claimFragment(b);
@@ -2051,7 +2064,7 @@ function frame() {
     });
     if (b.slot && b.slot.seated) b.slot.gear.rotation.y = t * 0.7;
   });
-  boxes.forEach((b, i) => { b.display.visible = view === 'inspect' && i === focus; });
+  boxes.forEach((b, i) => { b.display.visible = (view === 'inspect' && i === focus) || (view === 'title' && i === 0); });
   if (pip) pip.root.visible = view === 'inspect';
   if (room) {
     room.root.visible = false;
@@ -2069,6 +2082,7 @@ function frame() {
     pipOverride = prologue.pipPose(pipPoseTmp);
   }
   if (view === 'room' && !busy) applyRoomCamera();
+  else if (view === 'title') applyTitleCamera(t);
   if (rewards) rewards.rotation.y = t * 1.1;
   applyCamera();
   updatePip(t);
@@ -2118,7 +2132,7 @@ function restoreFloor() {
   cur = P().done ? 3 : P().box;
   focus = cur;
   boxes.forEach((b, i) => {
-    if (P().done || i < cur) b.lid.rotation.x = -1.95;
+    b.lid.rotation.x = 0; // a solved box rests closed; the lid only opens during its unlock celebration
     b.mechs.forEach((m) => {
       if (P().done || P().solved.includes(m.id)) { m.solved = true; solveAnim(m, false); }
       if (m.lock && P().used.includes(m.lock)) { m.unlocked = true; seatKey(m); }
@@ -2195,6 +2209,7 @@ function renderArchive() {
       if (!open) { say('That door is still locked.', 4000, { hint: true }); return; }
       pop.hidden = true;
       if (f.n !== floorNum) mountFloor(f.n);
+      if (titleOn) enterTitle();
     });
     map.appendChild(btn);
   });
@@ -2227,7 +2242,7 @@ let prologue = null;
 let pipOverride = null;
 const pipPoseTmp = new THREE.Vector3();
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
-async function runPrologue() {
+async function runPrologue(opt = {}) {
   const bar = $('prologue');
   if (!bar || prologue) return;
   prologueOn = true;
@@ -2321,14 +2336,138 @@ async function runPrologue() {
   setViewClass();
   syncArt();
   document.body.classList.remove('prologue-on');
+  if (opt.to === 'title') enterTitle(); // the warm crossfade lifts onto the title screen
   if (fade) { await sleep(120); fade.classList.remove('on'); }
-  if (boxes[0]) say(boxes[cur].def.intro, 8000);
+  if (opt.to !== 'title' && boxes[0]) say(boxes[cur].def.intro, 8000);
+}
+
+// ---------- Title screen: Prologue -> title -> Play / Continue ----------
+let titleOn = false;
+let titleBusy = false;
+function updateTitle() {
+  const floor = floorDef();
+  $('tfloor').textContent = 'Floor ' + ROMAN[floorNum - 1] + ' — ' + floor.name;
+  $('tfrags').textContent = save.fragments.length + ' / 10 Fragments';
+  $('tplay').textContent = hasProgress(save) ? 'Continue' : 'Play';
+  const on = Snd.on;
+  const ts = $('tsnd');
+  ts.classList.toggle('muted', !on);
+  ts.setAttribute('aria-pressed', String(on));
+  ts.setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
+  const ss = $('ssound');
+  ss.textContent = on ? 'On' : 'Off';
+  ss.setAttribute('aria-pressed', String(on));
+  $('snd').textContent = on ? '🔊' : '🔇';
+}
+function enterTitle() {
+  titleOn = true;
+  titleBusy = false;
+  current = null;
+  mode = 'overview';
+  view = 'title';
+  if (hemi) hemi.intensity = 1.25;
+  boxes.forEach((b) => { b.lid.rotation.x = 0; });
+  document.body.classList.add('title-on');
+  setViewClass();
+  art.setScene(floorNum);
+  art.setMode('title');
+  updateTitle();
+  const t = $('title');
+  t.classList.remove('leaving');
+  $('settings').hidden = true;
+  t.hidden = false;
+}
+// The slowly turning chest sits right-of-centre on desktop and above the menu on phones.
+function applyTitleCamera(t) {
+  const b = boxes[0];
+  if (!b) return;
+  const portrait = innerHeight > innerWidth;
+  camera.fov = 34;
+  camera.aspect = innerWidth / innerHeight;
+  cam.az = 0;
+  cam.el = portrait ? 0.32 : 0.27;
+  cam.offY = 0;
+  cam.dist = overviewDist(b) * (portrait ? 0.9 : 1.08);
+  cam.target.set(0, restY(b) * 0.85, 0);
+  orbitPos(cam.pos);
+  const halfH = cam.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const halfW = halfH * camera.aspect;
+  const d = b.display;
+  d.scale.setScalar(1);
+  d.position.set(portrait ? 0 : halfW * 0.5, (portrait ? halfH * 0.2 : -halfH * 0.02) + Math.sin(t * 0.9) * 0.035, 0);
+  d.rotation.set(0, 0.62 + t * 0.2, 0);
+}
+function resetBoxHomes() {
+  boxes.forEach((b) => {
+    const h = b.home;
+    b.display.position.set(h.x, h.y, h.z);
+    b.display.rotation.set(0, h.yaw, 0);
+    b.display.scale.setScalar(h.s);
+  });
+}
+async function hideTitle() {
+  const t = $('title');
+  t.classList.add('leaving');
+  await sleep(520);
+  t.hidden = true;
+  t.classList.remove('leaving');
+  titleOn = false;
+  document.body.classList.remove('title-on');
+  resetBoxHomes();
+}
+async function playFromTitle() {
+  if (!titleOn || titleBusy) return;
+  titleBusy = true;
+  Snd.unlock();
+  Snd.chime();
+  await hideTitle();
+  view = 'room';
+  mode = 'overview';
+  setViewClass();
+  art.setMode('room');
+  if (hemi) hemi.intensity = 1.25;
+  applyRoomCamera();
+  syncArt();
+  refreshHud();
+  titleBusy = false;
+  if (!P().done && boxes[cur] && boxes[cur].mechs.length && boxes[cur].mechs.every((m) => m.solved)) onCleared();
+  else if (boxes[cur]) say(boxes[cur].def.intro, 8000);
+}
+async function replayFromTitle() {
+  if (!titleOn || titleBusy) return;
+  titleBusy = true;
+  Snd.unlock();
+  await hideTitle();
+  titleBusy = false;
+  view = 'room';
+  setViewClass();
+  runPrologue({ to: 'title' });
+}
+function wireTitle() {
+  $('tplay').addEventListener('click', playFromTitle);
+  $('treplay').addEventListener('click', replayFromTitle);
+  const setSound = () => { Snd.unlock(); Snd.toggle(); updateTitle(); };
+  $('tsnd').addEventListener('click', setSound);
+  $('ssound').addEventListener('click', setSound);
+  $('tmap').addEventListener('click', () => { Snd.unlock(); openArchive('floors'); });
+  const closeSettings = () => { $('settings').hidden = true; $('sconfirm').hidden = true; $('tsettings').focus({ preventScroll: true }); };
+  $('tsettings').addEventListener('click', () => { Snd.unlock(); $('sconfirm').hidden = true; $('settings').hidden = false; $('sclose').focus({ preventScroll: true }); });
+  $('sclose').addEventListener('click', closeSettings);
+  $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) closeSettings(); });
+  $('sreset').addEventListener('click', () => { $('sconfirm').hidden = false; });
+  $('sresetno').addEventListener('click', () => { $('sconfirm').hidden = true; });
+  $('sresetyes').addEventListener('click', () => {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(emptySave())); } catch (e) { /* private */ }
+    location.reload();
+  });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && titleOn && !$('settings').hidden) closeSettings(); });
+  addEventListener('pointerdown', () => Snd.unlock(), { once: true });
 }
 function wireChrome() {
   const arch = $('archive');
   if (arch) arch.addEventListener('click', () => { Snd.unlock(); openArchive('floors'); });
   const close = $('archiveclose');
-  if (close) close.addEventListener('click', () => { $('archivepop').hidden = true; });
+  if (close) close.addEventListener('click', () => { $('archivepop').hidden = true; if (titleOn) updateTitle(); });
   const tabF = $('tabfloors');
   const tabC = $('tabfrags');
   if (tabF) tabF.addEventListener('click', () => openArchive('floors'));
@@ -2372,16 +2511,19 @@ function wireChrome() {
   camera.lookAt(cam.target);
   updatePip(0);
   wireChrome();
+  wireTitle();
   frame();
   await Promise.race([art.ready, sleep(4000)]);
   const loading = $('loading');
   loading.classList.add('gone');
   setTimeout(() => { loading.hidden = true; }, 700);
-  const fresh = floorNum === 1 && !loaded.migrated && P().box === 0 && !P().solved.length && !save.story.seen.includes('p0.coldopen');
-  if (shot === 'prologue' || (fresh && !shot)) await runPrologue();
+  // Opening the site always plays the Prologue (Skip ▸ is on screen), then lands on the title screen.
+  // Debug shots jump straight to their view; ?debug&shot=title captures the title screen directly.
+  if (DEBUG && shot === 'title') enterTitle();
+  else if (!shot || shot === 'prologue') runPrologue({ to: 'title' });
   else if (shot === 'archive') openArchive('floors');
   else if (!P().done && boxes[cur] && boxes[cur].mechs.length && boxes[cur].mechs.every((m) => m.solved)) onCleared();
-  else if (!fresh && boxes[cur]) say(boxes[cur].def.intro, 8000);
+  else if (boxes[cur]) say(boxes[cur].def.intro, 8000);
   if (DEBUG && window.mbDebug) {
     window.mbDebug.ready = true;
     window.mbDebug.errors = pageErrors;
@@ -2490,6 +2632,9 @@ if (DEBUG) {
       return { pip: hitPip(x, y), slot: h ? slotOf(h.obj) : null, mech: h?.mech?.id || null, tag: h?.tag || null, choice: h ? choiceIndex(h.obj) : null };
     },
     view: () => view,
+    titleState: () => ({ on: titleOn, view, play: $('tplay').textContent, floor: $('tfloor').textContent, frags: $('tfrags').textContent, prologue: !!prologue, prologueOn }),
+    lidOpen: (id) => { const b = boxes.find((x) => x.def.id === id); return b ? -b.lid.rotation.x : null; },
+    gotoTitle: () => enterTitle(),
     floor: () => floorNum,
     boxStates: () => boxes.map((b, i) => boxState(i)),
     artSpots: () => art.debugSpots(),

@@ -38,6 +38,42 @@
     <button id="proskip" type="button">Skip ▸</button>
   </div>
 </div>
+<section id="title" hidden aria-label="MathBox title screen">
+  <div class="tstatus">
+    <div class="treadout"><span id="tfloor">Floor I — The Welcome Workshop</span><span id="tfrags">0 / 10 Fragments</span></div>
+    <div class="ticons">
+      <button id="tsnd" class="ticon" type="button" aria-label="Sound on" aria-pressed="true" title="Sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path class="wave" d="M15.2 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="slash" d="M16 9l5 6M21 9l-5 6"/></svg>
+      </button>
+      <button id="tmap" class="ticon" type="button" aria-label="Archive map and codex" title="Archive map and codex">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 9-8 9-8-9z"/><path d="M12 8l3.6 4-3.6 4-3.6-4z"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="tmain">
+    <h1 class="twordmark">MATHBOX</h1>
+    <p class="tsub">The Archive of Wonders</p>
+    <div class="torn" aria-hidden="true"><i></i><b></b><i></i></div>
+    <nav class="tmenu" aria-label="Main menu">
+      <button id="tplay" type="button">Play</button>
+      <button id="treplay" type="button">Replay Prologue</button>
+      <button id="tsettings" type="button">Settings</button>
+    </nav>
+  </div>
+  <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settingstitle" hidden>
+    <div class="spanel">
+      <h2 id="settingstitle">Settings</h2>
+      <div class="torn small" aria-hidden="true"><i></i><b></b><i></i></div>
+      <div class="srow"><span>Sound</span><button id="ssound" type="button" aria-pressed="true">On</button></div>
+      <div class="srow"><span>Progress</span><button id="sreset" type="button">Reset Progress</button></div>
+      <div id="sconfirm" class="sconfirm" hidden>
+        <p>Erase all progress and begin again? This cannot be undone.</p>
+        <div class="sbtns"><button id="sresetyes" type="button">Yes, reset</button><button id="sresetno" type="button">Keep playing</button></div>
+      </div>
+      <button id="sclose" class="sdone" type="button">Close</button>
+    </div>
+  </div>
+</section>
 <div id="toast" hidden>
   <b id="toasttitle"></b>
   <p id="toastbody"></p>

@@ -22,7 +22,7 @@ The Archive is a tower of rooms. Each room shows four puzzle boxes at once. The 
 - **Bag** holds items and floor keys. Tap a slot on a box, then tap the item that fits.
 - Number drums, tracks, beads, keys, order rails, and peg arrays each have a **Try it** button, except keys and gears, which submit when you tap them.
 - Pip, the clockwork firefly, gives hints. A wrong answer gets one of three hints. Hints never show the answer.
-- The first visit plays a short prologue. **Skip ▸** jumps ahead. You can replay it from the Fragment Codex.
+- Opening the game plays the short prologue first (**Skip ▸** jumps ahead), then lands on the title screen: **Play** (or **Continue** with saved progress), **Replay Prologue**, and **Settings** (sound, reset progress). Solved boxes rest closed when you look at them again.
 - Progress saves automatically. Tap ↺ twice to restart. 🔊 toggles sound.
 
 ## Floors
@@ -47,4 +47,4 @@ When you change files, `VERSION` in `sw.js` has to change so installed copies up
 
 `npm test` runs the question generators and the save-migration fixtures.
 
-`?debug=1` exposes `window.mbDebug` (`solveCurrent()`, `solveFloor(n)`, `gotoFloor(n)`, `tiltUnder()`, …). It does nothing without the flag. `?shot=prologue`, `floor1`, `floor2`, `floor3`, or `archive` frames those screens for review.
+`?debug=1` exposes `window.mbDebug` (`solveCurrent()`, `solveFloor(n)`, `gotoFloor(n)`, `tiltUnder()`, …). It does nothing without the flag. `?debug&shot=prologue`, `title`, `floor1`, `floor2`, `floor3`, or `archive` frames those screens for review (with no shot the game plays the prologue, then the title screen).

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import {
-  LEGACY_KEY, SAVE_KEY, BACKUP_KEY, emptySave, loadGame, applyWrites, migrateLegacyToV1, v1ToV2,
+  LEGACY_KEY, SAVE_KEY, BACKUP_KEY, emptySave, loadGame, applyWrites, migrateLegacyToV1, v1ToV2, hasProgress,
 } from '../src/save.js';
 import { FLOOR1_MECH_IDS, FLOOR1_STORY } from '../src/floors.js';
 
@@ -98,5 +98,16 @@ export function runSaveTests(check) {
     const errors = applyWrites(angry, [{ key: SAVE_KEY, value: '{}' }, { key: LEGACY_KEY, remove: true }]);
     if (!errors.length) throw new Error('private write should fail softly');
     if (!emptySave().floors[2] || !emptySave().floors[3]) throw new Error('floors 2 and 3 missing');
+  });
+
+  check('title screen shows Play for a fresh save and Continue once anything is done', () => {
+    if (hasProgress(emptySave())) throw new Error('fresh save should not count as progress');
+    const a = emptySave(); a.floors[1].solved.push('b1.dial');
+    if (!hasProgress(a)) throw new Error('solved mech is progress');
+    const b = emptySave(); b.fragments.push(1);
+    if (!hasProgress(b)) throw new Error('fragment is progress');
+    const c = emptySave(); c.floors[1].box = 1;
+    if (!hasProgress(c)) throw new Error('box advance is progress');
+    if (hasProgress(null)) throw new Error('null save');
   });
 }

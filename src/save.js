@@ -33,6 +33,13 @@ export function emptySave() {
   };
 }
 
+/** True when the player has done anything worth continuing (drives Play vs Continue on the title screen). */
+export function hasProgress(save) {
+  if (!save) return false;
+  if ((save.fragments && save.fragments.length) || (save.placed && save.placed.length) || (save.keys && save.keys.length)) return true;
+  return Object.values(save.floors || {}).some((f) => f && (f.done || f.box > 0 || (f.solved && f.solved.length) || (f.items && f.items.length)));
+}
+
 function addIds(solved, ids) {
   ids.forEach((id) => { if (!solved.includes(id)) solved.push(id); });
 }
