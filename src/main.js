@@ -4,7 +4,7 @@ import { generate, setData, fmt, clueQuestion } from './questions.js';
 import { SAVE_KEY, LEGACY_KEY, emptySave, loadGame, applyWrites, isFragmentId, fragmentNumber, isKeyId } from './save.js';
 import { FLOORS, ITEMS, floorByNumber, TOWER, ROMAN } from './floors.js';
 import { BEATS, FRAGMENT_CODEX, see } from './story.js';
-import { SLOTS, buildRoom, fragmentCrystal } from './rooms/shell.js';
+import { SLOTS, buildRoom, buildPrologue, fragmentCrystal } from './rooms/shell.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -784,7 +784,29 @@ function addItemSlot(b, itemId, face) {
   hit.userData.slot = itemId;
   group.add(hit);
   if (face === 'front') {
+    // stand the socket upright on a brass mechanism faceplate so it faces the room
+    group.rotation.x = Math.PI / 2;
     group.position.set(0, 0.15, S / 2 + 0.02);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, 1.3), M.darkBrass);
+    plate.position.y = -0.02;
+    plate.userData.slot = itemId;
+    group.add(plate);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.035, 8, 40), M.brass);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 0.01;
+    group.add(halo);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.07), M.brass);
+      tooth.position.set(Math.cos(a) * 0.5, 0.01, Math.sin(a) * 0.5);
+      tooth.rotation.y = -a;
+      group.add(tooth);
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), M.brass);
+      rivet.position.set(sx * 0.55, 0.02, sz * 0.55);
+      group.add(rivet);
+    }
     b.body.add(group);
   } else {
     group.position.set(0, T + 0.025, S / 2);
@@ -820,6 +842,14 @@ function buildBoxes() {
     addMesh(body, new THREE.BoxGeometry(T, wh, S - 2 * T), wood, -S / 2 + T / 2, wy, 0);
     addMesh(body, new THREE.BoxGeometry(S - 2 * T, 0.02, S - 2 * T), M.felt, 0, -S / 2 + T + 0.01, 0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) addMesh(body, new THREE.BoxGeometry(0.12, S - T, 0.12), M.brass, sx * (S / 2 - 0.03), -T / 2, sz * (S / 2 - 0.03));
+    // handcrafted brass corner brackets and base band
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      addMesh(body, new THREE.BoxGeometry(0.34, 0.34, 0.34), M.brass, sx * (S / 2 - 0.13), -S / 2 + 0.15, sz * (S / 2 - 0.13));
+      addMesh(body, new THREE.SphereGeometry(0.05, 10, 8), M.darkBrass, sx * (S / 2 + 0.04), -S / 2 + 0.15, sz * (S / 2 - 0.13));
+      addMesh(body, new THREE.SphereGeometry(0.05, 10, 8), M.darkBrass, sx * (S / 2 - 0.13), -S / 2 + 0.15, sz * (S / 2 + 0.04));
+    }
+    for (const sz of [-1, 1]) addMesh(body, new THREE.BoxGeometry(S + 0.03, 0.09, 0.04), M.brass, 0, -S / 2 + 0.05, sz * (S / 2 + 0.005));
+    for (const sx of [-1, 1]) addMesh(body, new THREE.BoxGeometry(0.04, 0.09, S + 0.03), M.brass, sx * (S / 2 + 0.005), -S / 2 + 0.05, 0);
     const backMech = def.mechs.some((x) => x.face === 'back');
     const nameY = backMech ? 0.9 : 0.2;
     const nameH = backMech ? 0.26 : 0.36;
@@ -831,6 +861,7 @@ function buildBoxes() {
     b.lid = lid;
     addMesh(lid, new THREE.BoxGeometry(S + 0.04, T, S + 0.04), wood, 0, T / 2, S / 2);
     addMesh(lid, new THREE.BoxGeometry(S + 0.08, 0.06, S + 0.08), M.brass, 0, 0.01, S / 2);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addMesh(lid, new THREE.BoxGeometry(0.36, T + 0.12, 0.36), M.brass, sx * (S / 2 - 0.13), T / 2, S / 2 + sz * (S / 2 - 0.13));
     if (def.slotItem) addItemSlot(b, def.slotItem, def.slotFace || 'top');
     else if (!def.mechs.some((x) => x.face === 'top')) addMesh(lid, new THREE.CircleGeometry(0.5, 40), plateMat('✦', 256, 256, { size: 0.6 }), 0, T + 0.003, S / 2).rotation.x = -Math.PI / 2;
     def.mechs.forEach((md) => {
@@ -898,7 +929,7 @@ function setOverview() {
 }
 function roomPose() {
   const portrait = innerHeight > innerWidth;
-  const fov = portrait ? 48 : 36;
+  const fov = portrait ? 50 : 39;
   const base = portrait ? new THREE.Vector3(0, 5.1, 20.4) : new THREE.Vector3(0, 3.35, 11.6);
   const target = new THREE.Vector3(0, 2.55, -1.5);
   const off = base.clone().sub(target);
@@ -1916,6 +1947,7 @@ addEventListener('keydown', (e) => {
 });
 
 function pipTarget(out) {
+  if (pipOverride) return out.copy(pipOverride.pos);
   const b = boxes[view === 'room' ? cur : focus] || boxes[cur];
   if (!b) return out.set(0, 2, 2);
   if (view === 'room') {
@@ -1957,12 +1989,12 @@ function updatePip(t) {
   if (!pip || !boxes.length) return;
   const sc = (boxes[focus] || boxes[cur]).def.scale;
   const zooming = mode === 'zoom' || mode === 'casket';
-  const targetScale = view === 'room' ? 1.15 : sc * (zooming ? 0.62 : 1);
+  const targetScale = pipOverride ? pipOverride.scale : view === 'room' ? 1.15 : sc * (zooming ? 0.62 : 1);
   const nextScale = pip.placed ? lerp(pip.root.scale.x, targetScale, 0.15) : targetScale;
   pip.root.scale.setScalar(nextScale);
   const hinting = performance.now() < pipHintUntil;
   pip.light.distance = 1.15 * Math.max(nextScale, 0.4);
-  pip.light.intensity = hinting ? 1.7 : 1.05;
+  pip.light.intensity = pipOverride ? (pipOverride.dim ? 0.2 : 2.2) : hinting ? 1.7 : 1.05;
   const target = pipTarget(new THREE.Vector3());
   if (!pip.placed) { pip.base.copy(target); pip.placed = true; }
   else pip.base.lerp(target, 0.12);
@@ -2007,11 +2039,14 @@ function frame() {
       const state = boxState(i);
       spot.intensity = state === 'active' ? 9 : state === 'solved' ? 1.5 : 0;
     });
+    const spinning = save.placed.includes(floorNum);
     room.movers.forEach((obj, i) => {
-    if (obj.userData.spin || (floorNum === 1 && save.placed.includes(1))) obj.rotation.z += 0.004 + i * 0.001;
-    if (floorNum === 2 && save.placed.includes(2)) obj.rotation.z += 0.01;
-    if (floorNum === 3 && save.placed.includes(3)) obj.rotation.y += 0.012;
+      if (obj.userData.spin || spinning) obj.rotation.z += (0.006 + (i % 3) * 0.002) * (obj.userData.dir || 1);
     });
+  }
+  if (prologue) {
+    prologue.update(t);
+    pipOverride = prologue.pipPose(pipPoseTmp);
   }
   if (view === 'room' && !busy) applyRoomCamera();
   if (rewards) rewards.rotation.y = t * 1.1;
@@ -2165,41 +2200,94 @@ function openArchive(tab) {
   pop.dataset.tab = tab || 'floors';
   renderArchive();
 }
+let prologue = null;
+let pipOverride = null;
+const pipPoseTmp = new THREE.Vector3();
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 async function runPrologue() {
   const bar = $('prologue');
-  if (!bar) return;
+  if (!bar || prologue) return;
   prologueOn = true;
+  document.body.classList.add('prologue-on');
   bar.hidden = false;
-  sun.intensity = 1.8;
-  if (hemi) hemi.intensity = 0.7;
-  if (room) room.lampLight.intensity = 1.4;
-  const lines = [...BEATS['p0.coldopen'].lines, ...BEATS['p1.premise'].lines];
+  const badge = bar.querySelector('.badge');
+  const fade = $('fade');
+  // Dedicated story scene: the cracked Heartstone at the Archive Door.
+  prologue = buildPrologue();
+  scene.add(prologue.root);
+  if (room) room.root.visible = false;
+  boxes.forEach((b) => { b.display.visible = false; });
+  const fogC = scene.fog.color.getHex();
+  const bgC = scene.background.getHex();
+  scene.fog.color.set(0x0c0806);
+  scene.background.set(0x0c0806);
+  sun.intensity = 0.9;
+  if (hemi) hemi.intensity = 0.45;
+  const fillI = fill.intensity;
+  fill.intensity = 1.5;
+  view = 'prologue';
+  camera.fov = prologue.camera.fov;
+  cam.pos.copy(prologue.camera.pos);
+  cam.target.copy(prologue.camera.target);
+  cam.offY = 0;
+  pip.placed = false;
+  prologue.setStage('heart', clock.getElapsedTime());
+
+  const script = [
+    { who: 'Archive', text: 'Deep in the Archive of Wonders, the Heartstone kept every room glowing.', stage: 'heart', ms: 3200 },
+    { who: 'Archive', text: 'Then came the Great Hiccup. CRACK! The Heartstone broke into 10 golden Fragments!', stage: 'scatter', ms: 3400 },
+    ...BEATS['p0.coldopen'].lines.map((text) => ({ who: 'Pip', text, stage: 'wake', ms: 2800 })),
+    ...BEATS['p1.premise'].lines.map((text) => ({ who: 'Pip', text, stage: 'wake', ms: 3000 })),
+  ];
   let stop = false;
   const skipBtn = $('proskip');
-  const bumpers = [];
-  const next = () => new Promise((res) => {
-    const timer = setTimeout(res, 2600);
+  const next = (ms) => new Promise((res) => {
+    const timer = setTimeout(res, ms);
     const go = () => { clearTimeout(timer); res(); };
-    bumpers.push(go);
     bar.onclick = (e) => { if (e.target === skipBtn) return; go(); };
     if (skipBtn) skipBtn.onclick = (e) => { e.stopPropagation(); stop = true; go(); };
   });
-  for (let n = 0; n < lines.length; n++) {
+  let stage = 'heart';
+  for (const line of script) {
     if (stop) break;
-    $('protext').textContent = lines[n];
-    if (n === 0 && room) room.lampLight.intensity = 2.5;
-    if (n === 1) sun.intensity = 3.6;
-    if (n >= 2 && hemi) hemi.intensity = 1.25;
-    await next();
+    if (line.stage !== stage) {
+      stage = line.stage;
+      prologue.setStage(stage, clock.getElapsedTime());
+      if (stage === 'scatter') Snd.open();
+      if (stage === 'wake') Snd.chime();
+    }
+    if (badge) {
+      badge.textContent = line.who === 'Pip' ? 'Pip' : '◈';
+      badge.classList.toggle('narr', line.who !== 'Pip');
+    }
+    $('protext').textContent = line.text;
+    await next(line.ms);
   }
   see(save, 'p0.coldopen');
   see(save, 'p1.premise');
   persist();
+  // warm crossfade into Floor 1
+  if (fade) { fade.classList.add('on'); await sleep(650); }
   bar.hidden = true;
-  prologueOn = false;
+  bar.onclick = null;
+  scene.remove(prologue.root);
+  disposeTree(prologue.root);
+  prologue = null;
+  pipOverride = null;
+  pip.placed = false;
+  if (room) room.root.visible = true;
+  boxes.forEach((b) => { b.display.visible = true; });
+  scene.fog.color.setHex(fogC);
+  scene.background.setHex(bgC);
   sun.intensity = 3.6;
   if (hemi) hemi.intensity = 1.25;
-  if (room && floorDef().theme.props === 'workshop') room.lampLight.intensity = 2.4;
+  fill.intensity = fillI;
+  view = 'room';
+  mode = 'overview';
+  applyRoomCamera();
+  prologueOn = false;
+  document.body.classList.remove('prologue-on');
+  if (fade) { await sleep(120); fade.classList.remove('on'); }
   if (boxes[0]) say(boxes[cur].def.intro, 8000);
 }
 function wireChrome() {
