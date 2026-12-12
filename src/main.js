@@ -6,6 +6,7 @@ import { FLOORS, ITEMS, floorByNumber, TOWER, ROMAN } from './floors.js';
 import { BEATS, FRAGMENT_CODEX, see } from './story.js';
 import { SLOTS, buildRoom } from './rooms/shell.js';
 import { createArt } from './art.js';
+import { kitFor, dressBox, dressFaceplate, isShared } from './boxstyle.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -152,9 +153,16 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 0.5, far: 30 });
 scene.add(sun);
-const fill = new THREE.PointLight(0xcfe8ff, 10, 22);
+const fill = new THREE.PointLight(0xdcf0f2, 9, 22);
 fill.position.set(-4, 3, 3);
 scene.add(fill);
+// turquoise rim from behind-left and an amber kicker from the right so antique brass gleams like the painted rooms
+const rim = new THREE.DirectionalLight(0x8feee4, 1.0);
+rim.position.set(-7, 0.6, -7);
+scene.add(rim);
+const kick = new THREE.PointLight(0xffa850, 14, 20);
+kick.position.set(6, 2.5, 4);
+scene.add(kick);
 
 function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function tex(c, repeat) {
@@ -188,12 +196,13 @@ function woodCanvas(base, line) {
 }
 const woodTex = tex(woodCanvas('#b9844f', '#4a2810'), 1);
 const tableTex = tex(woodCanvas('#5a3a22', '#1e1008'), 5);
+let theme = null; // the current floor's box kit, so engraved plates match the painted chests
 function engraved(text, w, h, { size = 0.6, bg = true, color = '#f3d79a', font = 'Georgia' } = {}) {
   const [c, g] = cv(w, h);
   if (bg) {
     const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#6b4e22');
-    gr.addColorStop(1, '#3d2a10');
+    gr.addColorStop(0, theme ? theme.pal.plateTop : '#6b4e22');
+    gr.addColorStop(1, theme ? theme.pal.plateBot : '#3d2a10');
     g.fillStyle = gr;
     g.fillRect(0, 0, w, h);
     g.strokeStyle = '#d6aa50';
@@ -286,72 +295,133 @@ function slipMesh() {
 
 let pip = null;
 let pipHintUntil = 0;
+function wingTexture() {
+  const [c, g] = cv(256, 160);
+  // translucent turquoise membrane with a bright vein network, fading toward the tip
+  const fill = g.createLinearGradient(0, 0, 256, 0);
+  fill.addColorStop(0, 'rgba(150,255,240,0.55)');
+  fill.addColorStop(0.7, 'rgba(80,225,230,0.32)');
+  fill.addColorStop(1, 'rgba(60,200,225,0.16)');
+  g.fillStyle = fill;
+  g.fillRect(0, 0, 256, 160);
+  g.strokeStyle = 'rgba(220,255,250,0.9)';
+  g.lineCap = 'round';
+  for (let k = -5; k <= 5; k++) {
+    g.lineWidth = k === 0 ? 3 : 1.6;
+    g.beginPath();
+    g.moveTo(4, 64);
+    g.bezierCurveTo(70, 64 + k * 6, 150, 64 + k * 17, 240, 64 + k * 21);
+    g.stroke();
+  }
+  g.lineWidth = 1;
+  g.strokeStyle = 'rgba(200,255,248,0.55)';
+  for (let x = 40; x < 240; x += 26) {
+    g.beginPath();
+    g.moveTo(x, 64 - (x / 240) * 105);
+    g.quadraticCurveTo(x + 8, 64, x, 64 + (x / 240) * 105);
+    g.stroke();
+  }
+  const t = tex(c);
+  return t;
+}
+function wingGeometry() {
+  const sh = new THREE.Shape();
+  sh.moveTo(0, 0);
+  sh.bezierCurveTo(0.04, 0.115, 0.18, 0.17, 0.29, 0.1);
+  sh.bezierCurveTo(0.34, 0.05, 0.27, -0.035, 0.17, -0.05);
+  sh.bezierCurveTo(0.09, -0.06, 0.03, -0.035, 0, 0);
+  const geo = new THREE.ShapeGeometry(sh, 14);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / 0.34, (pos.getY(k) + 0.06) / 0.23);
+  return geo;
+}
 function buildPip() {
   const root = new THREE.Group();
   const inner = new THREE.Group();
   root.add(inner);
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.09, 22, 16), M.brass);
-  body.scale.set(0.86, 1.08, 0.76);
-  inner.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), M.brass);
-  head.position.y = 0.115;
-  inner.add(head);
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0xeafff8, emissive: 0x8dffe9, emissiveIntensity: 1.6 });
-  for (const sx of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), eyeMat);
-    e.position.set(sx * 0.022, 0.125, 0.05);
-    inner.add(e);
-  }
-  for (const sx of [-1, 1]) {
-    const a = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.09, 6), M.brass);
-    a.position.set(sx * 0.028, 0.19, 0.01);
-    a.rotation.z = sx * -0.45;
-    inner.add(a);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.01, 8, 6), M.brass);
-    tip.position.set(sx * 0.046, 0.23, 0.012);
-    inner.add(tip);
-  }
-  const abdMat = new THREE.MeshStandardMaterial({ color: 0xc8fff6, emissive: 0x2ee0c8, emissiveIntensity: 1.7, roughness: 0.22, metalness: 0.12 });
-  const abd = new THREE.Mesh(new THREE.SphereGeometry(0.07, 18, 14), abdMat);
-  abd.position.y = -0.105;
-  abd.scale.set(0.86, 1.15, 0.8);
-  inner.add(abd);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.008, 6, 18), M.darkBrass);
-  ring.position.y = -0.06;
-  ring.rotation.x = Math.PI / 2;
-  inner.add(ring);
-  const cog = makeGear(0.045, 8, M.brass);
-  cog.position.set(0.07, 0.02, 0.05);
-  cog.rotation.x = Math.PI / 2;
-  inner.add(cog);
-  const glass = new THREE.MeshStandardMaterial({
-    color: 0xdcfff8, emissive: 0x3ad6c0, emissiveIntensity: 0.85, metalness: 0.04, roughness: 0.08,
-    transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false,
+  const lean = new THREE.Group();
+  lean.rotation.z = -0.16;
+  inner.add(lean);
+  const teal = new THREE.MeshStandardMaterial({ color: 0x1d5560, metalness: 0.55, roughness: 0.38 });
+  const tealDark = new THREE.MeshStandardMaterial({ color: 0x123a44, metalness: 0.6, roughness: 0.42 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xd2a243, metalness: 0.9, roughness: 0.3 });
+  const brassDim = new THREE.MeshStandardMaterial({ color: 0x9a7430, metalness: 0.85, roughness: 0.45 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0xdffffb, emissive: 0x4ff0ff, emissiveIntensity: 2.4, roughness: 0.15 });
+  const lantern = new THREE.MeshStandardMaterial({ color: 0xc8fff6, emissive: 0x2ee8d4, emissiveIntensity: 2.2, roughness: 0.2, transparent: true, opacity: 0.95 });
+  const part = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); lean.add(m); return m; };
+  const band = (r, y, tube = 0.0075, mat = brass) => { const m = part(new THREE.TorusGeometry(r, tube, 8, 24), mat, 0, y, 0); m.rotation.x = Math.PI / 2; return m; };
+  const tube = (pts, r, mat) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 14, r, 6), mat); lean.add(m); return m; };
+  // segmented body: head, collar, thorax and three abdomen segments with brass bands
+  part(new THREE.SphereGeometry(0.06, 20, 14), teal, 0, 0.125, 0.004, 1.02, 0.9, 0.96);
+  band(0.052, 0.082, 0.009);
+  part(new THREE.SphereGeometry(0.072, 20, 14), teal, 0, 0.032, 0, 1, 0.88, 0.92);
+  band(0.07, -0.005, 0.0085);
+  const segs = [[-0.045, 0.068, 0.058], [-0.1, 0.059, 0.05], [-0.15, 0.047, 0.04]];
+  segs.forEach(([y, r, h], k) => {
+    part(new THREE.SphereGeometry(r, 18, 12), k % 2 ? tealDark : teal, 0, y, 0, 1, h / r, 0.9);
+    if (k < 2) band(r * 0.93, y - h * 0.92, 0.007, brassDim);
   });
+  // glowing tail lantern in a little brass cage
+  part(new THREE.SphereGeometry(0.04, 16, 12), lantern, 0, -0.205, 0, 1, 1.1, 1);
+  band(0.043, -0.2, 0.005);
+  const cage = part(new THREE.TorusGeometry(0.046, 0.0045, 6, 18), brass, 0, -0.205, 0);
+  const cage2 = part(new THREE.TorusGeometry(0.046, 0.0045, 6, 18), brass, 0, -0.205, 0);
+  cage2.rotation.y = Math.PI / 2;
+  cage.scale.y = cage2.scale.y = 1.1;
+  // big glowing eyes in brass rings
+  for (const sx of [-1, 1]) {
+    part(new THREE.SphereGeometry(0.03, 16, 12), eyeMat, sx * 0.033, 0.134, 0.046);
+    const ring = part(new THREE.TorusGeometry(0.031, 0.0065, 8, 22), brass, sx * 0.033, 0.134, 0.05);
+    ring.rotation.y = sx * 0.2;
+    // brass antennae with bead tips
+    tube([[sx * 0.02, 0.175, 0.015], [sx * 0.035, 0.225, 0.02], [sx * 0.07, 0.262, 0.012], [sx * 0.11, 0.268, 0]], 0.0035, brass);
+    part(new THREE.SphereGeometry(0.0095, 8, 6), brass, sx * 0.112, 0.268, 0);
+    // tucked legs (three per side)
+    for (let k = 0; k < 3; k++) {
+      const y0 = 0.045 - k * 0.04;
+      tube([[sx * 0.05, y0, 0.03], [sx * 0.092, y0 - 0.012, 0.055], [sx * 0.062, y0 - 0.04, 0.068]], 0.0045, brass);
+    }
+  }
+  // clockwork winding key on the back
+  const cog = makeGear(0.03, 8, brass);
+  cog.position.set(0, 0.03, -0.075);
+  cog.rotation.x = Math.PI / 2;
+  lean.add(cog);
+  // veined translucent wings
+  const glass = new THREE.MeshStandardMaterial({
+    map: wingTexture(), color: 0x22c8e0, emissive: 0x109cb4, emissiveIntensity: 0.45, metalness: 0, roughness: 0.2,
+    transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  glass.emissiveMap = glass.map;
+  const wGeo = wingGeometry();
   const wings = [];
   for (const sx of [-1, 1]) {
     const hinge = new THREE.Group();
-    hinge.position.set(sx * 0.05, 0.045, -0.01);
-    const w = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 12), glass);
-    w.scale.set(1.3, 0.58, 0.08);
-    w.position.x = sx * 0.15;
-    w.castShadow = false;
+    hinge.position.set(sx * 0.045, 0.058, -0.03);
+    const w = new THREE.Mesh(wGeo, glass);
+    w.scale.x = sx;
     hinge.add(w);
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.012, 0.012), M.brass);
-    strut.position.x = sx * 0.09;
-    strut.castShadow = false;
+    const lw = new THREE.Mesh(wGeo, glass);
+    lw.scale.set(sx * 0.7, 0.62, 1);
+    lw.rotation.z = sx * -0.5;
+    lw.position.z = -0.004;
+    hinge.add(lw);
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.1, 6), brass);
+    strut.rotation.z = Math.PI / 2;
+    strut.position.x = sx * 0.05;
     hinge.add(strut);
     inner.add(hinge);
     wings.push(hinge);
   }
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.72,
+    map: glowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8,
   }));
-  sprite.scale.set(0.42, 0.42, 0.42);
-  sprite.position.y = -0.1;
+  sprite.scale.set(0.46, 0.46, 0.46);
+  sprite.position.set(0.03, -0.2, 0.02);
   inner.add(sprite);
   const light = new THREE.PointLight(0x3ff0d0, 1.15, 1.1);
-  light.position.y = -0.1;
+  light.position.set(0.03, -0.2, 0.04);
   inner.add(light);
   const hit = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), M.hit);
   hit.userData.pip = true;
@@ -372,8 +442,12 @@ function buildMech(def, box) {
   const H = def.type === 'counters' ? 1.55 : def.type === 'array' ? 1.48 : long ? 1.58 : (def.type === 'choice' ? 1.08 : 1.24);
   m.w = W;
   m.h = H;
-  addMesh(g, new THREE.BoxGeometry(W, H, 0.05), M.darkBrass, 0, 0, 0.025);
-  addMesh(g, new THREE.BoxGeometry(W - 0.08, H - 0.08, 0.02), M.felt, 0, 0, 0.055);
+  theme = box.kit || theme;
+  if (box.kit) dressFaceplate(box.kit, g, W, H);
+  else {
+    addMesh(g, new THREE.BoxGeometry(W, H, 0.05), M.darkBrass, 0, 0, 0.025);
+    addMesh(g, new THREE.BoxGeometry(W - 0.08, H - 0.08, 0.02), M.felt, 0, 0, 0.055);
+  }
   addMesh(g, new THREE.PlaneGeometry(W * 0.78, 0.16), plateMat(def.title.toUpperCase(), 512, 64, { size: 0.52 }), 0, H / 2 - 0.14, 0.067);
   m.lampMat = new THREE.MeshStandardMaterial({ color: 0x3a2a10, emissive: 0xffa630, emissiveIntensity: 1 });
   addMesh(g, new THREE.SphereGeometry(0.045, 16, 12), m.lampMat, W / 2 - 0.12, H / 2 - 0.12, 0.08);
@@ -837,29 +911,15 @@ let boxes = [];
 function buildBoxes() {
   boxes = floorDef().boxes.map((def, index) => {
     const b = { def, group: new THREE.Group(), mechs: [] };
-    const wood = new THREE.MeshStandardMaterial({ map: woodTex, color: def.tint, roughness: 0.62, metalness: 0.05 });
+    const kit = kitFor(floorNum, index);
+    b.kit = kit;
+    theme = kit;
     const G = b.group;
     G.scale.setScalar(def.scale);
     const body = new THREE.Group();
     G.add(body);
     b.body = body;
-    addMesh(body, new THREE.BoxGeometry(S, T, S), wood, 0, -S / 2 + T / 2, 0).receiveShadow = true;
-    const wh = S - 2 * T;
-    const wy = -S / 2 + T + wh / 2;
-    addMesh(body, new THREE.BoxGeometry(S, wh, T), wood, 0, wy, S / 2 - T / 2);
-    addMesh(body, new THREE.BoxGeometry(S, wh, T), wood, 0, wy, -S / 2 + T / 2);
-    addMesh(body, new THREE.BoxGeometry(T, wh, S - 2 * T), wood, S / 2 - T / 2, wy, 0);
-    addMesh(body, new THREE.BoxGeometry(T, wh, S - 2 * T), wood, -S / 2 + T / 2, wy, 0);
-    addMesh(body, new THREE.BoxGeometry(S - 2 * T, 0.02, S - 2 * T), M.felt, 0, -S / 2 + T + 0.01, 0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addMesh(body, new THREE.BoxGeometry(0.12, S - T, 0.12), M.brass, sx * (S / 2 - 0.03), -T / 2, sz * (S / 2 - 0.03));
-    // handcrafted brass corner brackets and base band
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      addMesh(body, new THREE.BoxGeometry(0.34, 0.34, 0.34), M.brass, sx * (S / 2 - 0.13), -S / 2 + 0.15, sz * (S / 2 - 0.13));
-      addMesh(body, new THREE.SphereGeometry(0.05, 10, 8), M.darkBrass, sx * (S / 2 + 0.04), -S / 2 + 0.15, sz * (S / 2 - 0.13));
-      addMesh(body, new THREE.SphereGeometry(0.05, 10, 8), M.darkBrass, sx * (S / 2 - 0.13), -S / 2 + 0.15, sz * (S / 2 + 0.04));
-    }
-    for (const sz of [-1, 1]) addMesh(body, new THREE.BoxGeometry(S + 0.03, 0.09, 0.04), M.brass, 0, -S / 2 + 0.05, sz * (S / 2 + 0.005));
-    for (const sx of [-1, 1]) addMesh(body, new THREE.BoxGeometry(0.04, 0.09, S + 0.03), M.brass, sx * (S / 2 + 0.005), -S / 2 + 0.05, 0);
+    // (walls, lining, rails, brackets and gems are built by dressBox once the lid group exists)
     const backMech = def.mechs.some((x) => x.face === 'back');
     const nameY = backMech ? 0.9 : 0.2;
     const nameH = backMech ? 0.26 : 0.36;
@@ -869,11 +929,9 @@ function buildBoxes() {
     lid.position.set(0, S / 2 - T, -S / 2);
     G.add(lid);
     b.lid = lid;
-    addMesh(lid, new THREE.BoxGeometry(S + 0.04, T, S + 0.04), wood, 0, T / 2, S / 2);
-    addMesh(lid, new THREE.BoxGeometry(S + 0.08, 0.06, S + 0.08), M.brass, 0, 0.01, S / 2);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) addMesh(lid, new THREE.BoxGeometry(0.36, T + 0.12, 0.36), M.brass, sx * (S / 2 - 0.13), T / 2, S / 2 + sz * (S / 2 - 0.13));
+    const hasTop = def.mechs.some((x) => x.face === 'top');
+    dressBox(kit, body, lid, S, T, { backMech, topFree: !(def.slotItem && (def.slotFace || 'top') === 'top') && !hasTop });
     if (def.slotItem) addItemSlot(b, def.slotItem, def.slotFace || 'top');
-    else if (!def.mechs.some((x) => x.face === 'top')) addMesh(lid, new THREE.CircleGeometry(0.5, 40), plateMat('✦', 256, 256, { size: 0.6 }), 0, T + 0.003, S / 2).rotation.x = -Math.PI / 2;
     def.mechs.forEach((md) => {
       const m = buildMech(md, b);
       b.mechs.push(m);
@@ -892,7 +950,7 @@ function buildBoxes() {
       b.casket = buildCasket();
       G.add(b.casket.group);
     }
-    b.wood = wood;
+    b.wood = kit.panel;
     b.index = index;
     G.userData.boxIndex = index;
     const slot = SLOTS[index];
@@ -1462,7 +1520,7 @@ async function enterInspect(i) {
   orbitPos(cam.pos);
   cam.offY = 0;
   if (camera.view?.enabled) camera.clearViewOffset();
-  if (hemi) hemi.intensity = 0.9;
+  if (hemi) hemi.intensity = 1.2;
   view = 'inspect';
   mode = 'overview';
   setViewClass();
@@ -1962,8 +2020,8 @@ function updatePip(t) {
   pip.root.position.y += Math.sin(t * (hinting ? 11 : 2.4)) * amp;
   pip.root.position.x += Math.cos(t * 0.7) * 0.04 * sc;
   const flap = Math.sin(t * (hinting ? 22 : 14)) * (hinting ? 0.62 : 0.4);
-  pip.wings[0].rotation.z = 0.35 + flap;
-  pip.wings[1].rotation.z = -0.35 - flap;
+  pip.wings[0].rotation.z = -(0.42 + flap);
+  pip.wings[1].rotation.z = 0.42 + flap;
   pip.cog.rotation.z = t * 1.7;
   pip.inner.lookAt(camera.position);
 }
@@ -2042,7 +2100,7 @@ function disposeTree(root) {
   root.traverse((obj) => {
     if (obj.geometry) obj.geometry.dispose();
     const list = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
-    list.forEach((mat) => { if (mat && !sharedMats.has(mat)) mats.add(mat); });
+    list.forEach((mat) => { if (mat && !sharedMats.has(mat) && !isShared(mat)) mats.add(mat); });
   });
   mats.forEach((mat) => {
     if (mat.map && mat.map !== woodTex && mat.map !== tableTex) mat.map.dispose();

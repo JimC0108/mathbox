@@ -1,7 +1,7 @@
 // Offline cache. Bump VERSION when files change.
-const VERSION = 'mathbox-v0.4.0-design-art';
+const VERSION = 'mathbox-v0.5.0-matched-boxes';
 const FILES = ['./', './index.html', './manifest.webmanifest', './src/style.css', './src/main.js', './src/questions.js',
-  './src/save.js', './src/floors.js', './src/story.js', './src/art.js', './src/rooms/shell.js',
+  './src/save.js', './src/floors.js', './src/story.js', './src/art.js', './src/boxstyle.js', './src/rooms/shell.js',
   './assets/scenes/prologue.webp', './assets/scenes/floor-1.webp', './assets/scenes/floor-2.webp', './assets/scenes/floor-3.webp',
   './src/vendor/three.module.js', './data/curriculum.json', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
