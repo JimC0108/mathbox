@@ -1,71 +1,27 @@
-// MathBox Floor 1 — The Welcome Workshop (Phase A). Plain JS + local Three.js, no build step.
+// MathBox — Prologue and Floors 1–3. Plain JS + local Three.js, no build step.
 import * as THREE from './vendor/three.module.js';
-import { generate, setData, fmt } from './questions.js';
+import { generate, setData, fmt, clueQuestion } from './questions.js';
+import { SAVE_KEY, LEGACY_KEY, emptySave, loadGame, applyWrites, isFragmentId, fragmentNumber, isKeyId } from './save.js';
+import { FLOORS, ITEMS, floorByNumber, TOWER, ROMAN } from './floors.js';
+import { BEATS, FRAGMENT_CODEX, see } from './story.js';
+import { SLOTS, buildRoom, fragmentCrystal } from './rooms/shell.js';
 
-const DEBUG = new URLSearchParams(location.search).has('debug');
-const SAVE_KEY = 'mathbox.v0.1.save';
+const params = new URLSearchParams(location.search);
+const DEBUG = params.has('debug');
+const REDUCE = params.has('reduceStory');
 const SPEED = DEBUG ? 0.18 : 1;
 const $ = (id) => document.getElementById(id);
+const floorDef = () => floorByNumber(floorNum);
 
-const MECH_IDS = {
-  b1: ['b1m1', 'b1m2', 'b1m3'],
-  b2: ['b2m1', 'b2m2', 'b2m3', 'b2m4'],
-  b3: ['b3m1', 'b3m2', 'b3m3', 'b3m4'],
-  b4: ['b4m1', 'b4m2', 'b4m3', 'b4m4'],
-};
-const ALL_ITEMS = ['brassKey', 'ledgerSlip', 'copperGear', 'fragment1', 'floor2Key'];
-const ITEMS = {
-  brassKey: { name: 'Brass key', note: 'From the Greeting Dial', icon: 'key' },
-  ledgerSlip: { name: 'Ledger slip', note: 'A 4-digit code', icon: 'slip' },
-  copperGear: { name: 'Copper gear', note: 'From the hidden casket', icon: 'gear' },
-  fragment1: { name: 'Fragment 1', note: 'Archive shard', icon: 'frag' },
-  floor2Key: { name: 'Floor 2 key', note: 'Grand Counting Room', icon: 'fkey' },
-};
-
-const BOXES = [
-  { id: 'b1', name: 'The Greeting Dial', tint: 0xffffff, scale: 1,
-    intro: "Hello, Junior Curator! I'm Pip, the clockwork firefly. Maestro Numerio built this Greeting Dial for visitors who understand place value. Drag to turn the box, then tap a glowing part. Tap me if you need a hint about where to look.",
-    opened: 'Click! The lid lifts. A small brass key is yours — the Apprentice Ledger\'s drawer needs it. Another box waits inside.',
-    mechs: [
-      { id: 'b1m1', face: 'front', type: 'dial', n: 4, gen: 'pvCompose', title: 'The Greeting Dial' },
-      { id: 'b1m2', face: 'right', type: 'slider', gen: 'slider', title: 'The Place-Value Track' },
-      { id: 'b1m3', face: 'left', type: 'choice', style: 'key', gen: 'round10', title: 'The Rounding Keys' },
-    ] },
-  { id: 'b2', name: 'The Apprentice Ledger', tint: 0xe0a47c, scale: 0.75,
-    intro: 'This is the Apprentice Ledger. The drawer on the left stays locked until you use the brass key. The other lamps can be solved in any order.',
-    opened: 'The ledger balances! A slip with a 4-digit code is in your bag. The Strongbox dial will ask for it.',
-    mechs: [
-      { id: 'b2m1', face: 'front', type: 'counters', gen: 'countersAdd', title: 'The Ledger Abacus' },
-      { id: 'b2m2', face: 'right', type: 'choice', style: 'gear', gen: 'missing', title: 'The Gear Lock' },
-      { id: 'b2m3', face: 'left', type: 'dial', n: 3, gen: 'add3', title: 'The Ledger Drawer', drawer: true, lock: 'brassKey' },
-      { id: 'b2m4', face: 'back', type: 'subbar', gen: 'subBar', title: 'The Difference Bar' },
-    ] },
-  { id: 'b3', name: 'The Workshop Strongbox', tint: 0x9a7556, scale: 0.56,
-    intro: 'The Workshop Strongbox. Set the front dial to the code on your ledger slip before that lock will open. The other lamps can be solved in any order.',
-    opened: 'The Strongbox opens. A smaller casket rises — one short question, and a hidden compartment beneath it.',
-    mechs: [
-      { id: 'b3m1', face: 'front', type: 'dial', n: 4, gen: 'expanded4', title: 'The Strongbox Dial', needsCode: true },
-      { id: 'b3m2', face: 'right', type: 'choice', style: 'key', gen: 'round100', title: 'The Hundreds Keys' },
-      { id: 'b3m3', face: 'left', type: 'slider', gen: 'slider', title: 'The Vault Track' },
-      { id: 'b3m4', face: 'top', type: 'dial', n: 4, gen: 'word4', title: 'The Casket Lid' },
-    ] },
-  { id: 'b4', name: "The Curator's Casket", tint: 0xd7b07a, scale: 0.46, needsGear: true, gearSlot: true,
-    intro: "The Curator's Casket. It stays asleep until the copper gear sits in the slot on the lid. Then rounding and expanded form will reveal Fragment 1 and the key to Floor 2.",
-    opened: 'The casket opens. Fragment 1 and the key to Floor 2 rise into the light.',
-    mechs: [
-      { id: 'b4m1', face: 'front', type: 'dial', n: 4, gen: 'expanded4', title: 'Expanded Form' },
-      { id: 'b4m2', face: 'right', type: 'choice', style: 'key', gen: 'round1000', title: 'The Thousand Keys' },
-      { id: 'b4m3', face: 'left', type: 'choice', style: 'key', gen: 'expandedChoice', title: 'Form Plates' },
-      { id: 'b4m4', face: 'back', type: 'dial', n: 4, gen: 'roundDial', title: 'The Rounding Dials' },
-    ] },
-];
-const ENDING = 'Fragment 1 and the key to Floor 2 are in your bag. The Welcome Workshop is awake again. The Grand Counting Room is next — that floor is still being built, so keep the key safe.';
+const ENDING = 'Fragment I is in the Workshop door. The Grand Counting Room can open when you are ready.';
 const HOW = {
   dial: 'Tap a drum (or ▲) to count up, ▼ to count down. Then press Try it.',
   slider: 'Drag the brass token (or tap a column). Then press Try it.',
   subbar: 'Drag the brass bar to the difference, or tap a number. Then press Try it.',
   counters: 'Tap a rod to add a bead, ▼ to take one away. Then press Try it.',
   choice: 'Tap the key or gear you think is right.',
+  order: 'Tap a number, then tap another to swap them. Then press Try it.',
+  array: 'Tap R and C to add or remove a row or a column. Then press Try it.',
 };
 const FACE_NAME = { front: 'front', right: 'right side', left: 'left side', back: 'back', top: 'top' };
 
@@ -78,72 +34,26 @@ function makeCode() {
   } while (new Set(s).size < 3);
   return n;
 }
-function codeQuestion(code) {
-  const example = code === 2468 ? '1357' : '2468';
-  return {
-    kind: 'dial', answer: code,
-    prompt: 'The Strongbox dial is locked. Set the four drums to the code on the ledger slip, then press Try it.',
-    hints: [
-      'Open your bag and look at the ledger slip. The code is printed on it.',
-      'The left drum is the first digit. The right drum is the last digit. What order are they written on the slip?',
-      `A different lock used the code ${example}. Its drums showed ${example.split('').join(', then ')}. Read your slip and set your own four digits.`,
-    ],
-    competency: 'Use the clue from the Apprentice Ledger',
-  };
-}
-function emptySave() {
-  return { v: 1, box: 0, solved: [], done: false, items: [], used: [], code: null };
-}
 const uniq = (arr) => [...new Set(arr)];
-function addIds(solved, ids) { ids.forEach((id) => { if (!solved.includes(id)) solved.push(id); }); }
-
-// Old v0.1 saves have no items list. A finished prologue keeps boxes 1–3 solved and leaves box 4 ready.
-function loadSave() {
-  let raw = null;
-  try { raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { raw = null; }
-  if (!raw || typeof raw.box !== 'number') return emptySave();
-  const legacy = !Array.isArray(raw.items);
-  let box = Math.max(0, raw.box | 0);
-  let solved = Array.isArray(raw.solved) ? raw.solved.filter((x) => typeof x === 'string') : [];
-  let done = !!raw.done;
-  let items = legacy ? [] : raw.items.filter((x) => ALL_ITEMS.includes(x));
-  let used = legacy ? [] : (Array.isArray(raw.used) ? raw.used.filter((x) => ALL_ITEMS.includes(x)) : []);
-  let code = Number.isInteger(raw.code) ? raw.code : null;
-  if (legacy && done) {
-    addIds(solved, [...MECH_IDS.b1, ...MECH_IDS.b2, ...MECH_IDS.b3]);
-    box = 3;
-    done = false;
-    items = ['brassKey', 'ledgerSlip', 'copperGear'];
-    used = ['brassKey', 'ledgerSlip'];
-    if (!code) code = makeCode();
-  } else if (legacy) {
-    if (box >= 1) {
-      addIds(solved, MECH_IDS.b1);
-      items.push('brassKey');
-      if (solved.includes('b2m3') || box >= 2) used.push('brassKey');
-    }
-    if (box >= 2) {
-      addIds(solved, MECH_IDS.b2);
-      items.push('ledgerSlip');
-      if (!code) code = makeCode();
-      if (solved.includes('b3m1')) used.push('ledgerSlip');
-    }
-    box = Math.min(2, box);
-  } else {
-    box = Math.min(3, box);
-    if (done) {
-      addIds(solved, [...MECH_IDS.b1, ...MECH_IDS.b2, ...MECH_IDS.b3, ...MECH_IDS.b4]);
-      items.push('fragment1', 'floor2Key');
-      box = 3;
-    }
-  }
-  items = uniq(items);
-  used = uniq(used.filter((id) => items.includes(id)));
-  return { v: 1, box, solved, done, items, used, code };
-}
-
 let save = emptySave();
+let floorNum = 1;
+const P = () => save.floors[floorNum];
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private mode */ } };
+function hasItem(id) {
+  if (!id) return false;
+  if (isKeyId(id)) return save.keys.includes(id);
+  if (isFragmentId(id)) return save.fragments.includes(fragmentNumber(id));
+  return P().items.includes(id);
+}
+function usedItem(id) { return P().used.includes(id); }
+let room = null;
+let view = 'room';
+let focus = 0;
+const roomPar = { az: 0, el: 0 };
+let prologueOn = false;
+let skipSeq = false;
+let bagTab = 'items';
+let underWrong = 0;
 
 const Snd = (() => {
   let ctx = null;
@@ -199,12 +109,12 @@ const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: DEBUG });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.28;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x120d0a);
-scene.fog = new THREE.Fog(0x120d0a, 14, 34);
+scene.fog = new THREE.Fog(0x120d0a, 28, 64);
 const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
 
 (function envMap() {
@@ -225,14 +135,14 @@ const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
   scene.environment = pm.fromScene(es, 0.04).texture;
   pm.dispose();
 })();
-scene.add(new THREE.HemisphereLight(0xffe8c8, 0x2a1a0e, 0.6));
-const sun = new THREE.DirectionalLight(0xffe2b0, 2.2);
-sun.position.set(4, 8, 5);
+scene.add(new THREE.HemisphereLight(0xfff1d4, 0x4a2e18, 1.25));
+const sun = new THREE.DirectionalLight(0xffe2b0, 3.6);
+sun.position.set(1.5, 10, 9);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 0.5, far: 30 });
 scene.add(sun);
-const fill = new THREE.PointLight(0x7fd8ff, 6, 12);
+const fill = new THREE.PointLight(0xcfe8ff, 10, 22);
 fill.position.set(-4, 3, 3);
 scene.add(fill);
 
@@ -314,10 +224,7 @@ const M = {
 const plateMat = (text, w, h, opt) => new THREE.MeshStandardMaterial({ map: engraved(text, w, h, opt), metalness: 0.55, roughness: 0.45 });
 const labelMat = (text, w = 256, h = 96, size = 0.7) => new THREE.MeshBasicMaterial({ map: engraved(text, w, h, { bg: false, size }), transparent: true, depthWrite: false });
 
-const table = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ map: tableTex, roughness: 0.8 }));
-table.rotation.x = -Math.PI / 2;
-table.receiveShadow = true;
-scene.add(table);
+const hemi = scene.children.find((o) => o.isHemisphereLight);
 
 const tweens = [];
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
@@ -445,14 +352,14 @@ function buildPip() {
 }
 
 function buildMech(def, box) {
-  const m = { ...def, box, solved: false, wrong: 0, value: 0, group: new THREE.Group(), inner: new THREE.Group(), codeStage: false, mathQ: null, unlocked: !def.lock || save.used.includes(def.lock) };
+  const m = { ...def, box, solved: false, wrong: 0, value: 0, group: new THREE.Group(), inner: new THREE.Group(), codeStage: false, mathQ: null, unlocked: !def.lock || P().used.includes(def.lock) };
   m.q = generate(def.gen);
   m.gen = def.gen;
   const long = def.type === 'choice' && (!!m.q.long || (m.q.choices || []).some((v) => String(v).length > 10));
   const g = m.inner;
   m.group.add(g);
   const W = def.type === 'counters' ? 1.52 : 1.86;
-  const H = def.type === 'counters' ? 1.55 : long ? 1.58 : (def.type === 'choice' ? 1.08 : 1.24);
+  const H = def.type === 'counters' ? 1.55 : def.type === 'array' ? 1.48 : long ? 1.58 : (def.type === 'choice' ? 1.08 : 1.24);
   m.w = W;
   m.h = H;
   addMesh(g, new THREE.BoxGeometry(W, H, 0.05), M.darkBrass, 0, 0, 0.025);
@@ -632,6 +539,92 @@ function buildMech(def, box) {
     };
     m.act = ({ a, i }) => { m.counts[i] = (m.counts[i] + (a === 'inc' ? 1 : 9)) % 10; show(); Snd.tick(); };
     m.setValue = (v) => { const s = String(Math.max(0, v | 0)).padStart(3, '0').slice(-3); m.counts = [+s[0], +s[1], +s[2]]; show(); };
+  } else if (def.type === 'order') {
+    m.order = m.q.start.slice();
+    m.picked = -1;
+    m.tiles = [];
+    m.q.start.forEach((n, i) => {
+      const k = new THREE.Group();
+      k.position.set((i - 1.5) * 0.42, -0.02, base);
+      g.add(k);
+      const plate = addMesh(k, new THREE.BoxGeometry(0.38, 0.46, 0.06), M.brass, 0, 0, 0.04, { a: 'tile', i });
+      const face = addMesh(k, new THREE.PlaneGeometry(0.32, 0.3), plateMat(fmt(n), 256, 180, { size: 0.46 }), 0, 0, 0.08, { a: 'tile', i });
+      k.userData.plate = plate;
+      k.userData.face = face;
+      m.tiles.push(k);
+    });
+    const layout = () => {
+      m.tiles.forEach((k, i) => {
+        const face = k.userData.face;
+        if (face.material.map) face.material.map.dispose();
+        face.material.map = engraved(fmt(m.order[i]), 256, 180, { size: 0.46 });
+        face.material.needsUpdate = true;
+        k.userData.plate.material.emissive.setHex(m.picked === i ? 0xc47a20 : 0x000000);
+        k.userData.plate.material.emissiveIntensity = m.picked === i ? 0.45 : 0;
+      });
+      m.value = m.order.slice();
+    };
+    m.act = ({ i }) => {
+      if (m.picked < 0) m.picked = i;
+      else if (m.picked === i) m.picked = -1;
+      else {
+        const a = m.picked;
+        [m.order[a], m.order[i]] = [m.order[i], m.order[a]];
+        m.picked = -1;
+      }
+      layout();
+      Snd.tick();
+    };
+    m.setValue = (arr) => { m.order = arr.slice(); m.picked = -1; layout(); };
+    layout();
+  } else if (def.type === 'array') {
+    m.rows = 1;
+    m.cols = 1;
+    const dots = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const d = addMesh(g, new THREE.SphereGeometry(0.034, 8, 6), M.bead, 0, 0, base + 0.1);
+        d.visible = false;
+        dots.push(d);
+      }
+    }
+    const btn = (text, x, y, tag) => {
+      addMesh(g, new THREE.BoxGeometry(0.32, 0.24, 0.05), M.brass, x, y, base + 0.05, tag);
+      addMesh(g, new THREE.PlaneGeometry(0.26, 0.16), labelMat(text, 128, 64, 0.8), x, y, base + 0.09, tag);
+    };
+    btn('R+', -0.68, 0.34, { a: 'row', d: 1 });
+    btn('R-', -0.68, 0.02, { a: 'row', d: -1 });
+    btn('C+', 0.68, 0.34, { a: 'col', d: 1 });
+    btn('C-', 0.68, 0.02, { a: 'col', d: -1 });
+    const draw = () => {
+      m.rows = Math.max(1, Math.min(8, m.rows));
+      m.cols = Math.max(1, Math.min(8, m.cols));
+      dots.forEach((d, i) => {
+        const r = Math.floor(i / 8);
+        const c = i % 8;
+        d.visible = r < m.rows && c < m.cols;
+        d.position.set((c - (m.cols - 1) / 2) * 0.09, (r - (m.rows - 1) / 2) * 0.09 - 0.08, base + 0.1);
+      });
+      m.value = m.rows * m.cols;
+    };
+    m.act = ({ a, d }) => {
+      if (a === 'row') m.rows += d;
+      if (a === 'col') m.cols += d;
+      draw();
+      Snd.tick();
+    };
+    m.setValue = (v) => {
+      m.rows = 1;
+      m.cols = Math.max(1, Math.min(8, v | 0));
+      for (let r = 1; r <= 8; r++) if ((v % r) === 0 && v / r <= 8) { m.rows = r; m.cols = v / r; break; }
+      draw();
+    };
+    draw();
+  }
+  if (def.under) {
+    m.under = true;
+    m.revealed = false;
+    m.underCover = addMesh(m.group, new THREE.BoxGeometry(W - 0.08, H - 0.08, 0.06), M.brass, 0, 0, 0.12);
   }
   if (def.lock) {
     m.lock = def.lock;
@@ -647,16 +640,27 @@ function buildMech(def, box) {
     m.cover = cover;
     if (m.unlocked) seatKey(m);
   }
-  if (def.needsCode) {
-    m.needsCode = true;
-    m.mathQ = m.q;
-    m.codeStage = !!(save.code && save.items.includes('ledgerSlip') && !save.used.includes('ledgerSlip') && !save.solved.includes(def.id));
-    if (m.codeStage) m.q = codeQuestion(save.code);
+  if (def.clue || def.needsCode) {
+    const clue = def.clue || 'ledgerSlip';
+    m.clue = clue;
+    m.codeOnly = !!def.codeOnly;
+    m.needsCode = !m.codeOnly;
+    if (P().code != null && hasItem(clue) && !P().solved.includes(def.id)) {
+      const cq = clueQuestion(clue, P().code, P().parts);
+      if (m.codeOnly) m.q = cq;
+      else if (!P().used.includes(clue)) {
+        m.mathQ = m.q;
+        m.codeStage = true;
+        m.q = cq;
+      }
+    }
   }
   m.isReady = () => {
     if (m.solved) return false;
+    if (m.under && !m.revealed) return false;
     if (m.lock && !m.unlocked) return false;
-    if (m.box.def.needsGear && !save.used.includes('copperGear')) return false;
+    const need = m.box.def.needsItem || (m.box.def.needsGear ? 'copperGear' : null);
+    if (need && !P().used.includes(need)) return false;
     return true;
   };
   m.group.traverse((o) => { o.userData.mech = m; });
@@ -728,6 +732,7 @@ function buildCasket() {
       await tween(700, (p) => { c.drawer.position.z = lerp(z0, z0 + 0.46, p); });
       await tween(500, (p) => { c.gear.position.y = lerp(0.14, 0.36, p); c.gear.rotation.y = p * 5; });
       giveItem('copperGear');
+      playBeat('f1.b3');
       say('A hidden compartment was under the casket. The copper gear is in your bag.', 7000, { hint: true, force: true });
       await wait(600);
       ui.panel.hidden = true;
@@ -744,33 +749,48 @@ function buildCasket() {
   return c;
 }
 
-function addGearSlot(lid, b) {
+function slotPrize(itemId) {
+  if (itemId === 'glassBead') {
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshStandardMaterial({ color: 0x9fd8ff, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.9 }));
+    return bead;
+  }
+  if (itemId === 'countingWheel') {
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 18), M.brass);
+    wheel.rotation.x = Math.PI / 2;
+    return wheel;
+  }
+  const mat = itemId === 'copperGear' ? M.copper : M.brass;
+  return makeGear(0.16, 10, mat);
+}
+function addItemSlot(b, itemId, face) {
   const group = new THREE.Group();
-  group.position.set(0, T + 0.025, S / 2);
-  group.userData.slot = 'copperGear';
+  group.userData.slot = itemId;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 28), M.darkBrass);
   ring.rotation.x = Math.PI / 2;
-  ring.userData.slot = 'copperGear';
+  ring.userData.slot = itemId;
   group.add(ring);
-  const well = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.045, 24), M.iron);
-  well.userData.slot = 'copperGear';
-  group.add(well);
-  const empty = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), new THREE.MeshBasicMaterial({ color: 0x14343a }));
+  const empty = new THREE.Mesh(new THREE.CircleGeometry(0.12, 20), new THREE.MeshBasicMaterial({ color: 0x14343a }));
   empty.rotation.x = -Math.PI / 2;
   empty.position.y = 0.03;
-  empty.userData.slot = 'copperGear';
+  empty.userData.slot = itemId;
   group.add(empty);
-  const gear = makeGear(0.17, 10, M.copper);
-  gear.position.y = 0.03;
+  const gear = slotPrize(itemId);
+  gear.position.y = 0.05;
   gear.visible = false;
-  gear.traverse((o) => { o.userData.slot = 'copperGear'; });
+  gear.traverse((o) => { o.userData.slot = itemId; });
   group.add(gear);
-  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.14, 16), M.hit);
-  hit.position.y = 0.05;
-  hit.userData.slot = 'copperGear';
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 16), M.hit);
+  hit.position.y = 0.06;
+  hit.userData.slot = itemId;
   group.add(hit);
-  lid.add(group);
-  b.slot = { group, gear, empty, seated: false };
+  if (face === 'front') {
+    group.position.set(0, 0.15, S / 2 + 0.02);
+    b.body.add(group);
+  } else {
+    group.position.set(0, T + 0.025, S / 2);
+    b.lid.add(group);
+  }
+  b.slot = { group, gear, empty, seated: false, itemId };
 }
 
 const FACE = {
@@ -779,10 +799,11 @@ const FACE = {
   left: { p: [-S / 2, -0.1, 0], r: [0, -Math.PI / 2, 0], n: [-1, 0, 0], az: -Math.PI / 2, el: 0.12 },
   back: { p: [0, -0.1, -S / 2], r: [0, Math.PI, 0], n: [0, 0, -1], az: Math.PI, el: 0.12 },
   top: { n: [0, 1, 0], az: 0, el: 1.45 },
+  bottom: { p: [0, -S / 2 + 0.02, 0], r: [Math.PI / 2, 0, 0], n: [0, -1, 0], az: Math.PI, el: -0.95 },
 };
 let boxes = [];
 function buildBoxes() {
-  boxes = BOXES.map((def) => {
+  boxes = floorDef().boxes.map((def, index) => {
     const b = { def, group: new THREE.Group(), mechs: [] };
     const wood = new THREE.MeshStandardMaterial({ map: woodTex, color: def.tint, roughness: 0.62, metalness: 0.05 });
     const G = b.group;
@@ -810,7 +831,7 @@ function buildBoxes() {
     b.lid = lid;
     addMesh(lid, new THREE.BoxGeometry(S + 0.04, T, S + 0.04), wood, 0, T / 2, S / 2);
     addMesh(lid, new THREE.BoxGeometry(S + 0.08, 0.06, S + 0.08), M.brass, 0, 0.01, S / 2);
-    if (def.gearSlot) addGearSlot(lid, b);
+    if (def.slotItem) addItemSlot(b, def.slotItem, def.slotFace || 'top');
     else if (!def.mechs.some((x) => x.face === 'top')) addMesh(lid, new THREE.CircleGeometry(0.5, 40), plateMat('✦', 256, 256, { size: 0.6 }), 0, T + 0.003, S / 2).rotation.x = -Math.PI / 2;
     def.mechs.forEach((md) => {
       const m = buildMech(md, b);
@@ -830,8 +851,21 @@ function buildBoxes() {
       b.casket = buildCasket();
       G.add(b.casket.group);
     }
-    scene.add(G);
-    G.visible = false;
+    b.wood = wood;
+    b.index = index;
+    G.userData.boxIndex = index;
+    const slot = SLOTS[index];
+    const display = new THREE.Group();
+    const rs = 1.7 / (S * def.scale);
+    display.position.set(slot.x, slot.y, slot.z);
+    display.rotation.y = slot.yaw;
+    display.scale.setScalar(rs);
+    G.position.set(0, restY({ def }), 0);
+    display.add(G);
+    display.userData.boxIndex = index;
+    scene.add(display);
+    b.display = display;
+    b.home = { x: slot.x, y: slot.y, z: slot.z, yaw: slot.yaw, s: rs };
     return b;
   });
 }
@@ -856,10 +890,32 @@ function orbitPos(out = new THREE.Vector3()) {
   return out.set(Math.sin(cam.az) * Math.cos(cam.el), Math.sin(cam.el), Math.cos(cam.az) * Math.cos(cam.el)).multiplyScalar(cam.dist).add(cam.target);
 }
 function setOverview() {
-  const b = boxes[cur];
+  const b = boxes[focus] || boxes[cur];
+  if (!b) return;
   cam.target.set(0, restY(b) * 0.85, 0);
   cam.dist = overviewDist(b);
   orbitPos(cam.pos);
+}
+function roomPose() {
+  const portrait = innerHeight > innerWidth;
+  const fov = portrait ? 48 : 36;
+  const base = portrait ? new THREE.Vector3(0, 5.1, 20.4) : new THREE.Vector3(0, 3.35, 11.6);
+  const target = new THREE.Vector3(0, 2.55, -1.5);
+  const off = base.clone().sub(target);
+  const az = roomPar.az;
+  const x = off.x * Math.cos(az) + off.z * Math.sin(az);
+  const z = -off.x * Math.sin(az) + off.z * Math.cos(az);
+  off.x = x;
+  off.z = z;
+  off.y += roomPar.el * 6;
+  return { fov, pos: target.clone().add(off), target };
+}
+function applyRoomCamera() {
+  const p = roomPose();
+  camera.fov = p.fov;
+  cam.pos.copy(p.pos);
+  cam.target.copy(p.target);
+  cam.offY = 0;
 }
 function resize() {
   if (!boxes.length) return;
@@ -868,7 +924,8 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  if (mode === 'overview' && !busy) setOverview();
+  if (view === 'room' && !busy) applyRoomCamera();
+  else if (view === 'inspect' && mode === 'overview' && !busy) setOverview();
   else if (mode === 'zoom' && current && !busy) {
     const z = zoomPose(current);
     cam.pos.copy(z.pos);
@@ -899,6 +956,7 @@ function say(text, ms = 9000, opt = {}) {
   if (opt.hint) pipHintUntil = performance.now() + 2600;
   if ((mode === 'zoom' || mode === 'casket') && !opt.force) return;
   ui.piptext.textContent = text;
+  ui.pip.classList.toggle('story', !!opt.story);
   ui.pip.classList.remove('hide');
   clearTimeout(pipTimer);
   if (ms) pipTimer = setTimeout(() => ui.pip.classList.add('hide'), ms);
@@ -907,85 +965,114 @@ $('piptext').addEventListener('click', (e) => { e.stopPropagation(); ui.pip.clas
 document.querySelector('.pipname').addEventListener('click', (e) => { e.stopPropagation(); whereNext(); });
 function feedback(text, cls = '') { const f = $('pfb'); f.textContent = text; f.className = cls; }
 function giveItem(id) {
-  if (!ITEMS[id] || save.items.includes(id)) { refreshBag(); return; }
-  save.items.push(id);
+  if (!ITEMS[id]) return;
+  if (isFragmentId(id)) {
+    const n = fragmentNumber(id);
+    if (!save.fragments.includes(n)) save.fragments.push(n);
+  } else if (isKeyId(id)) {
+    if (!save.keys.includes(id)) save.keys.push(id);
+  } else if (!P().items.includes(id)) P().items.push(id);
+  else { refreshBag(); return; }
   persist();
   $('bag').classList.add('fresh');
   clearTimeout(giveItem._t);
   giveItem._t = setTimeout(() => $('bag').classList.remove('fresh'), 2600);
   refreshBag();
+  refreshArchiveBadge();
 }
 function markUsed(id) {
-  if (!save.used.includes(id)) save.used.push(id);
+  if (!P().used.includes(id)) P().used.push(id);
   persist();
   refreshBag();
+}
+function bagNote(id) {
+  if (id === 'ledgerSlip' && P().code) return `Code ${P().code}`;
+  if (id === 'receiptTape' && Array.isArray(P().parts)) return P().parts.join(' + ');
+  if (id === 'teethChart' && P().parts) return `${P().parts.a} rows of ${P().parts.b} teeth`;
+  return ITEMS[id].note;
 }
 function refreshBag() {
   const list = $('baglist');
   list.innerHTML = '';
-  if (!save.items.length) {
+  const tabs = document.createElement('div');
+  tabs.className = 'bagtabs';
+  ['items', 'keys'].forEach((tab) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = tab === 'items' ? 'Items' : 'Keys';
+    b.className = bagTab === tab ? 'on' : '';
+    b.addEventListener('click', () => { bagTab = tab; refreshBag(); });
+    tabs.appendChild(b);
+  });
+  list.appendChild(tabs);
+  const ids = bagTab === 'keys' ? save.keys : P().items;
+  if (!ids.length) {
     const p = document.createElement('p');
     p.className = 'bagempty';
-    p.textContent = 'Nothing in the bag yet.';
+    p.textContent = bagTab === 'keys' ? 'No floor keys yet.' : 'Nothing in the bag yet.';
     list.appendChild(p);
   }
-  save.items.forEach((id) => {
+  ids.forEach((id) => {
     const meta = ITEMS[id];
+    if (!meta) return;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'bagitem';
     btn.dataset.item = id;
-    const note = id === 'ledgerSlip' && save.code ? `Code ${save.code}` : meta.note;
-    btn.innerHTML = `<i class="bico ${meta.icon}"></i><span><b>${meta.name}</b><small>${note}</small></span>${save.used.includes(id) ? '<span class="tick">✓</span>' : ''}`;
+    btn.innerHTML = `<i class="bico ${meta.icon}"></i><span><b>${meta.name}</b><small>${bagNote(id)}</small></span>${P().used.includes(id) ? '<span class="tick">✓</span>' : ''}`;
     btn.addEventListener('click', () => onBagItem(id));
     list.appendChild(btn);
   });
-  $('bagcount').textContent = save.items.length ? String(save.items.length) : '';
+  const count = P().items.length + save.keys.length;
+  $('bagcount').textContent = count ? String(count) : '';
   $('bagnote').textContent = pendingSlot
     ? `This slot needs the ${ITEMS[pendingSlot] ? ITEMS[pendingSlot].name.toLowerCase() : 'right item'}.`
     : 'Tap a slot on the box, then tap the item that fits.';
 }
 function refreshHud() {
-  const b = boxes[cur];
+  const b = boxes[view === 'inspect' ? focus : cur];
+  const floor = floorDef();
+  if ($('floorname')) $('floorname').textContent = floor ? floor.name : '';
+  if ($('roomback')) $('roomback').hidden = view !== 'inspect';
   if (!b) return;
-  $('boxname').textContent = `Box ${cur + 1} of 4`;
-  $('boxsub').textContent = b.def.name;
-  $('lamps').innerHTML = b.mechs.map((m) => `<span class="${m.solved ? 'on' : m.isReady() ? '' : 'lock'}"></span>`).join('');
-  const needsKey = b.mechs.some((m) => m.lock === 'brassKey' && !m.unlocked && !m.solved);
-  const needsGear = !!b.def.needsGear && !save.used.includes('copperGear');
-  if (mode === 'overview') {
-    if (needsGear) ui.tip.textContent = 'Put the copper gear in the lid slot · Tap the slot, then Bag';
-    else if (needsKey) ui.tip.textContent = 'The drawer needs the brass key · Tap the drawer, then Bag';
-    else ui.tip.textContent = 'Drag to turn the box · Tap a glowing part · Tap Pip for a hint';
+  const shown = view === 'room' ? boxes[cur] : b;
+  $('boxname').textContent = view === 'room' ? `${floor.name}` : `Box ${shown.index + 1} of 4`;
+  $('boxsub').textContent = view === 'room' ? (P().done ? 'Door open' : shown.def.name) : shown.def.name;
+  $('lamps').innerHTML = shown.mechs.map((m) => `<span class="${m.solved ? 'on' : m.isReady() ? '' : 'lock'}"></span>`).join('');
+  const need = shown.def.needsItem;
+  if (view === 'room') ui.tip.textContent = 'Tap the lit box · Drag to look around · Tap Pip for a hint';
+  else if (mode === 'overview') {
+    if (need && !P().used.includes(need)) ui.tip.textContent = `This box needs the ${ITEMS[need].name.toLowerCase()} · Tap the slot, then Bag`;
+    else if (shown.mechs.some((m) => m.under && !m.revealed && !m.solved)) ui.tip.textContent = 'Tilt underneath the box · A panel is hiding there';
+    else ui.tip.textContent = 'Drag to turn the box · Tap a glowing part · ◀ Room to step back';
   }
-  $('bag').classList.toggle('need', !!(pendingSlot && save.items.includes(pendingSlot)));
+  $('bag').classList.toggle('need', !!(pendingSlot && hasItem(pendingSlot)));
+  refreshArchiveBadge();
 }
 function blockerItem() {
   if (!boxes.length || mode === 'casket') return null;
-  if (cur === 3 && !save.used.includes('copperGear')) return 'copperGear';
   const b = boxes[cur];
+  if (!b) return null;
+  const need = b.def.needsItem || (b.def.needsGear ? 'copperGear' : null);
+  if (need && !P().used.includes(need)) return need;
   if (b.mechs.some((m) => m.isReady())) return null;
   const locked = b.mechs.find((m) => !m.solved && m.lock && !m.unlocked);
-  return locked ? locked.lock : null;
+  if (locked) return locked.lock;
+  const hidden = b.mechs.find((m) => m.under && !m.revealed && !m.solved);
+  return hidden ? 'under' : null;
 }
 function selectSlot(item) {
   pendingSlot = item;
+  bagTab = 'items';
   refreshBag();
   refreshHud();
-  if (!save.items.includes(item)) {
-    const missing = {
-      brassKey: 'The drawer is locked. The Greeting Dial keeps a small brass key for it.',
-      copperGear: 'The gear slot is empty. A hidden casket inside the Strongbox holds a copper gear.',
-    };
-    say(missing[item] || 'You do not have that yet.', 8000, { hint: true });
+  const meta = ITEMS[item];
+  if (!hasItem(item)) {
+    say((meta && meta.need) || 'You do not have that yet.', 8000, { hint: true });
     return;
   }
   $('bagpop').hidden = false;
-  const lines = {
-    brassKey: 'The brass key fits this drawer. Tap it in your bag.',
-    copperGear: 'The copper gear fits this slot. Tap it in your bag.',
-  };
-  say(lines[item] || 'Tap the matching item in your bag.', 8000, { hint: true });
+  say((meta && meta.use) || 'Tap the matching item in your bag.', 8000, { hint: true });
 }
 function onBagItem(id) {
   Snd.unlock();
@@ -993,29 +1080,33 @@ function onBagItem(id) {
     say('That item belongs somewhere else.', 5000, { hint: true });
     return;
   }
-  if (id === 'ledgerSlip') {
-    if (save.code) say(`The ledger slip shows the code ${save.code}. Set it on the Strongbox dial.`, 10000, { hint: true, force: true });
+  if (id === 'ledgerSlip' || id === 'receiptTape' || id === 'teethChart') {
+    say(bagSpeech(id), 10000, { hint: true, force: true });
+    return;
+  }
+  if (isKeyId(id) || isFragmentId(id)) {
+    say((ITEMS[id] && ITEMS[id].where) || 'This stays with you.', 7000);
     return;
   }
   if (!pendingSlot) {
-    const where = {
-      brassKey: 'The brass key fits the drawer on the Apprentice Ledger.',
-      copperGear: "The copper gear fits the slot on the lid of the Curator's Casket.",
-      fragment1: 'Fragment 1 stays in the bag until the Heart of the Archive is built.',
-      floor2Key: 'The Floor 2 key opens the Grand Counting Room, which is still being built.',
-    };
-    say(where[id] || 'This stays in your bag for now.', 7000);
+    say((ITEMS[id] && ITEMS[id].where) || 'This stays in your bag for now.', 7000);
     return;
   }
   if (id === 'brassKey') unlockDrawer();
-  else if (id === 'copperGear') insertGear();
+  else insertItem(id);
   pendingSlot = null;
   $('bagpop').hidden = true;
   refreshBag();
   refreshHud();
 }
+function bagSpeech(id) {
+  if (id === 'ledgerSlip' && P().code) return `The ledger slip shows the code ${P().code}. Set it on the Strongbox dial.`;
+  if (id === 'receiptTape' && Array.isArray(P().parts)) return `The tape reads ${P().parts.join(', ')}. Add them, then set the total on the Lockbox.`;
+  if (id === 'teethChart' && P().parts) return `The chart says ${P().parts.a} rows of ${P().parts.b} teeth. Multiply, then set the product.`;
+  return 'Read this clue, then set it on the waiting dial.';
+}
 function unlockDrawer() {
-  const m = boxes[1] && boxes[1].mechs.find((x) => x.lock === 'brassKey');
+  const m = boxes.flatMap((b) => b.mechs).find((x) => x.lock === 'brassKey');
   if (!m) return;
   m.unlocked = true;
   seatKey(m);
@@ -1025,28 +1116,36 @@ function unlockDrawer() {
   say('Click! The brass key turns. The drawer drums are ready.', 6000, { hint: true });
   refreshHud();
 }
-async function insertGear() {
-  if (save.used.includes('copperGear') || !boxes[3] || !boxes[3].slot) return;
+async function insertItem(id) {
+  const b = boxes.find((x) => x.slot && x.slot.itemId === id);
+  if (!b || P().used.includes(id) || !b.slot) return;
   busy = true;
-  markUsed('copperGear');
+  markUsed(id);
   itemHintStep = 0;
-  const slot = boxes[3].slot;
+  const slot = b.slot;
   slot.gear.visible = true;
   slot.empty.visible = false;
   Snd.click();
   slot.gear.position.y = 0.45;
   await tween(700, (p) => {
-    slot.gear.position.y = lerp(0.45, 0.04, p);
+    slot.gear.position.y = lerp(0.45, 0.05, p);
     slot.gear.rotation.y = p * Math.PI * 2;
   });
   slot.seated = true;
   Snd.chime();
-  say("The copper gear locks in. The Curator's Casket wakes up.", 7000, { hint: true });
+  const meta = ITEMS[id];
+  say(`${meta.name} locks in. This box is awake.`, 7000, { hint: true });
   refreshHud();
   busy = false;
 }
 function whereNext() {
   pipHintUntil = performance.now() + 2600;
+  if (view === 'room') {
+    const state = boxState(cur);
+    if (state === 'dormant') say('That box is still asleep. Finish the one with the warm lamp first.', 7000, { hint: true });
+    else say(`The lit box is ${boxes[cur].def.name}. Tap it to look closer.`, 7000, { hint: true });
+    return;
+  }
   if (mode === 'casket') {
     say('The little casket has one short question. Tap the key you think is right. I will not say the answer.', 8000, { hint: true, force: true });
     return;
@@ -1056,36 +1155,49 @@ function whereNext() {
     return;
   }
   const block = blockerItem();
-  if (block) {
-    const steps = block === 'brassKey'
-      ? ['What did the last box give you?', 'Open your bag. The brass key is in there.', 'The brass key fits the drawer on the Apprentice Ledger.']
-      : ['What did the last box give you?', 'Open your bag. The copper gear is in there.', "The copper gear fits the slot on the lid of the Curator's Casket."];
+  if (block === 'under') {
+    const allow = floorNum !== 3 || underWrong >= 2;
+    say(allow ? 'Have you looked underneath?' : 'Turn the box. One of the lamps is still waiting.', 7000, { hint: true });
+    return;
+  }
+  if (block && block !== 'under') {
+    const meta = ITEMS[block];
+    const steps = [
+      'What did the last box give you?',
+      meta ? `Open your bag. The ${meta.name.toLowerCase()} is in there.` : 'Open your bag.',
+      (meta && meta.where) || 'Use the item on the waiting slot.',
+    ];
     say(steps[Math.min(itemHintStep, 2)], 8000, { hint: true });
     itemHintStep = Math.min(2, itemHintStep + 1);
-    if (itemHintStep >= 1 && save.items.includes(block)) $('bagpop').hidden = false;
+    if (itemHintStep >= 1 && hasItem(block)) $('bagpop').hidden = false;
     return;
   }
   itemHintStep = 0;
-  const dial = boxes[cur].mechs.find((m) => m.codeStage && !m.solved);
-  if (dial && dial.isReady()) {
-    say('The front dial of the Strongbox uses the 4-digit code on your ledger slip. Open your bag and read it.', 8000, { hint: true });
+  const box = boxes[focus] || boxes[cur];
+  const dial = box.mechs.find((m) => (m.codeStage || m.clue) && !m.solved && m.isReady());
+  if (dial && dial.clue) {
+    say(bagSpeech(dial.clue), 8000, { hint: true });
     $('bagpop').hidden = false;
     return;
   }
-  const next = boxes[cur].mechs.find((m) => m.isReady());
+  const next = box.mechs.find((m) => m.isReady());
   if (!next) {
-    say('Turn the box and see what is still closed.', 6000, { hint: true });
+    say(box.mechs.some((m) => m.under && !m.revealed) ? 'Tilt the box and look underneath.' : 'Turn the box and see what is still closed.', 6000, { hint: true });
     return;
   }
   pip.nudge = next.face;
   pip.nudgeUntil = performance.now() + 3500;
-  say(`Look on the ${FACE_NAME[next.face]} of the box. A lamp there is still glowing orange.`, 7000, { hint: true });
+  const place = next.face === 'bottom' ? 'underside' : FACE_NAME[next.face];
+  say(`Look on the ${place} of the box. A lamp there is still glowing orange.`, 7000, { hint: true });
 }
 $('bag').addEventListener('click', () => { Snd.unlock(); $('bagpop').hidden = !$('bagpop').hidden; refreshBag(); });
 $('bagclose').addEventListener('click', () => { $('bagpop').hidden = true; });
 
 async function zoomTo(m) {
-  if (busy || mode !== 'overview' || !m || m.solved || !m.isReady()) return;
+  if (!m || m.solved || !m.isReady()) return;
+  const bi = boxes.indexOf(m.box);
+  if (view !== 'inspect' || focus !== bi) await enterInspect(bi);
+  if (busy || mode !== 'overview') return;
   busy = true;
   current = m;
   mode = 'zoom';
@@ -1122,7 +1234,7 @@ async function zoomOut() {
   const t0 = cam.target.clone();
   const o0 = cam.offY;
   const el0 = cam.el;
-  const b = boxes[cur];
+  const b = boxes[focus];
   const tt = new THREE.Vector3(0, restY(b) * 0.85, 0);
   cam.dist = overviewDist(b);
   await tween(600, (p) => {
@@ -1162,17 +1274,18 @@ async function submit(m) {
   const now = performance.now();
   if (!m || m.solved || mode !== 'zoom' || current !== m || now - lastSubmit < 450) return;
   lastSubmit = now;
-  if (m.value === m.q.answer && m.codeStage) {
+  if (answersMatch(m) && m.codeStage) {
     await acceptCode(m);
     return;
   }
-  if (m.value === m.q.answer) {
+  if (answersMatch(m)) {
     m.solved = true;
     busy = true;
     $('try').disabled = true;
     Snd.chime();
     feedback('Unlocked! Well done, Curator.', 'good');
-    save.solved = uniq([...save.solved, m.id]);
+    if (m.clue && m.codeOnly) markUsed(m.clue);
+    P().solved = uniq([...P().solved, m.id]);
     persist();
     itemHintStep = 0;
     refreshHud();
@@ -1184,6 +1297,7 @@ async function submit(m) {
     else say(pick(['Nice! Look around the box for another glowing lamp.', 'That part is open. Turn the box to find the next one.', 'Great reasoning! What else is still locked?']), 5000);
   } else {
     m.wrong += 1;
+    if (floorNum === 3) underWrong += 1;
     Snd.wrong();
     const h = m.q.hints[Math.min(m.wrong - 1, m.q.hints.length - 1)];
     feedback(`Not quite. Pip's hint: ${h}`, 'bad');
@@ -1212,14 +1326,14 @@ function floatPickup(mesh, y) {
   }).then(() => scene.remove(mesh));
 }
 function awardSlip() {
-  if (!save.code) save.code = makeCode();
+  if (!P().code) P().code = makeCode();
   const dial = boxes[2] && boxes[2].mechs.find((m) => m.needsCode);
-  if (dial && !dial.solved && !save.used.includes('ledgerSlip')) {
+  if (dial && !dial.solved && !P().used.includes('ledgerSlip')) {
     if (!dial.mathQ || dial.codeStage) dial.mathQ = dial.mathQ || dial.q;
     if (!dial.codeStage) {
       dial.mathQ = dial.q;
       dial.codeStage = true;
-      dial.q = codeQuestion(save.code);
+      dial.q = clueQuestion('ledgerSlip', P().code, null);
     }
   }
   giveItem('ledgerSlip');
@@ -1247,45 +1361,169 @@ async function pullBack(b) {
     cam.pos.lerpVectors(p0, dest, p);
   });
 }
-async function nestToNext(b) {
-  await pullBack(b);
-  const nb = boxes[cur + 1];
-  const sc = b.def.scale;
-  const inside = (-S / 2 + T + 0.02) * sc + restY(nb);
-  nb.group.position.set(0, restY(b) + inside, 0);
-  nb.group.visible = true;
-  const lift = sizeOf(b) + restY(nb) + 0.3;
-  await tween(1000, (p) => { nb.group.position.y = lerp(restY(b) + inside, lift, p); });
-  const t0 = cam.target.clone();
-  const d0 = cam.dist;
+function boxState(i) {
+  if (!boxes.length) return 'dormant';
+  if (P().done || i < cur) return 'solved';
+  if (i === cur) return 'active';
+  return 'dormant';
+}
+function answersMatch(m) {
+  const a = m.q.answer;
+  if (Array.isArray(a)) return Array.isArray(m.value) && a.length === m.value.length && a.every((n, i) => n === m.value[i]);
+  return m.value === a;
+}
+function refreshArchiveBadge() {
+  const el = $('fragcount');
+  if (el) el.textContent = `${save.fragments.length}/10`;
+}
+function shakeBox(b) {
+  if (!b) return;
+  tween(420, (p) => { b.display.rotation.z = Math.sin(p * Math.PI * 6) * 0.05 * (1 - p); });
+}
+async function enterInspect(i) {
+  if (!boxes[i] || prologueOn) return;
+  if (boxState(i) === 'dormant') {
+    shakeBox(boxes[i]);
+    say('That one is still asleep.', 5000, { hint: true });
+    return;
+  }
+  if (view === 'inspect' && focus === i && mode === 'overview') return;
+  if (mode === 'zoom') await zoomOut();
+  busy = true;
+  focus = i;
+  const b = boxes[i];
+  const d = b.display;
+  const fromPos = cam.pos.clone();
+  const fromTarget = cam.target.clone();
+  const p0 = d.position.clone();
+  const yaw0 = d.rotation.y;
+  const s0 = d.scale.x;
+  camera.fov = 38;
+  cam.az = 0.55;
+  cam.el = 0.4;
+  const endTarget = new THREE.Vector3(0, restY(b) * 0.85, 0);
+  cam.target.copy(endTarget);
+  cam.dist = overviewDist(b);
+  const endPos = orbitPos(new THREE.Vector3());
+  if (hemi) hemi.intensity = 0.55;
   await tween(700, (p) => {
-    b.group.scale.setScalar(Math.max(0.001, sc * (1 - p * 0.999)));
-    b.group.position.set(-p * 0.5, 0, 0);
+    d.position.lerpVectors(p0, new THREE.Vector3(0, 0, 0), p);
+    d.rotation.y = lerp(yaw0, 0, p);
+    d.scale.setScalar(lerp(s0, 1, p));
+    cam.pos.lerpVectors(fromPos, endPos, p);
+    cam.target.lerpVectors(fromTarget, endTarget, p);
   });
-  b.group.visible = false;
-  cur += 1;
-  save.box = cur;
-  persist();
-  const tt = new THREE.Vector3(0, restY(nb) * 0.85, 0);
-  const d1 = overviewDist(nb);
-  const az0 = cam.az;
-  const el0 = cam.el;
-  await tween(800, (p) => {
-    nb.group.position.y = lerp(lift, restY(nb), p);
-    cam.target.lerpVectors(t0, tt, p);
-    cam.dist = lerp(d0, d1, p);
-    cam.el = lerp(el0, 0.36, p);
-    cam.az = lerp(az0, 0.55, p);
-    orbitPos(cam.pos);
-  });
+  view = 'inspect';
   mode = 'overview';
+  cam.offY = 0;
+  if (camera.view?.enabled) camera.clearViewOffset();
+  busy = false;
+  refreshHud();
+}
+async function exitInspect() {
+  if (view !== 'inspect') return;
+  if (mode === 'zoom') await zoomOut();
+  if (mode === 'casket') return;
+  busy = true;
+  const b = boxes[focus];
+  const d = b.display;
+  const p0 = d.position.clone();
+  const yaw0 = d.rotation.y;
+  const s0 = d.scale.x;
+  const fromPos = cam.pos.clone();
+  const fromTarget = cam.target.clone();
+  const home = b.home;
+  const end = roomPose();
+  await tween(700, (p) => {
+    d.position.set(lerp(p0.x, home.x, p), lerp(p0.y, home.y, p), lerp(p0.z, home.z, p));
+    d.rotation.y = lerp(yaw0, home.yaw, p);
+    d.scale.setScalar(lerp(s0, home.s, p));
+    cam.pos.lerpVectors(fromPos, end.pos, p);
+    cam.target.lerpVectors(fromTarget, end.target, p);
+    camera.fov = lerp(38, end.fov, p);
+  });
+  if (hemi) hemi.intensity = 1.25;
+  view = 'room';
+  mode = 'overview';
+  cam.offY = 0;
+  busy = false;
+  applyRoomCamera();
+  refreshHud();
+}
+function checkUnder() {
+  if (view !== 'inspect' || cam.el > -0.35) return;
+  const b = boxes[focus];
+  if (!b) return;
+  b.mechs.forEach((m) => { if (m.under && !m.revealed && !m.solved) revealUnder(m); });
+}
+function revealUnder(m) {
+  m.revealed = true;
+  if (m.underCover) {
+    const z0 = m.underCover.position.z;
+    tween(400, (p) => { m.underCover.position.z = lerp(z0, z0 + 0.4, p); });
+  }
+  if (floorNum === 2) playBeat('f2.b3');
+  else say('A hidden panel! Gears hide on the bottom of gear boxes, funny!', 6000, { story: true });
+  refreshHud();
+}
+function playBeat(id, opt = {}) {
+  const beat = BEATS[id];
+  if (!beat) return;
+  if (!opt.replay && save.story.seen.includes(id)) return;
+  if (!opt.replay) { see(save, id); persist(); }
+  const lines = beat.lines.slice();
+  const step = () => {
+    const line = lines.shift();
+    if (!line) return;
+    say(line, 6200, { story: true, force: true });
+    if (lines.length) setTimeout(step, 2600);
+  };
+  step();
+}
+function prizeMesh(id) {
+  if (id === 'ledgerSlip' || id === 'receiptTape' || id === 'teethChart') return slipMesh();
+  if (id === 'copperGear') return makeGear(0.16, 8, M.copper);
+  if (id === 'bronzeCog' || id === 'masterCog') return makeGear(0.18, 9, M.brass);
+  if (id === 'countingWheel') {
+    const w = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 8, 16), M.brass);
+    return w;
+  }
+  if (id === 'glassBead') return new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), new THREE.MeshStandardMaterial({ color: 0xbfe7ff, roughness: 0.12 }));
+  return makeKey(id && id.startsWith('floor') ? M.gold : M.brass);
+}
+async function glideBetween(from, to, mesh) {
+  if (!mesh || !from || !to) return;
+  const a = new THREE.Vector3();
+  const bpos = new THREE.Vector3();
+  from.display.getWorldPosition(a);
+  to.display.getWorldPosition(bpos);
+  a.y += 0.9;
+  bpos.y += 0.75;
+  scene.add(mesh);
+  await tween(800, (p) => {
+    mesh.position.lerpVectors(a, bpos, p);
+    mesh.position.y += Math.sin(p * Math.PI) * 0.5;
+    mesh.rotation.y = p * 4;
+  });
+  scene.remove(mesh);
+}
+async function nestToNext(b) {
+  if (view === 'inspect') await exitInspect();
+  const nb = boxes[cur + 1];
+  if (!nb) return;
+  const id = b.def.reward === 'casket' ? 'copperGear' : b.def.reward;
+  await glideBetween(b, nb, prizeMesh(id));
+  cur += 1;
+  P().box = cur;
+  persist();
+  mode = 'overview';
+  view = 'room';
   current = null;
   cam.offY = 0;
   if (camera.view?.enabled) camera.clearViewOffset();
+  applyRoomCamera();
   refreshHud();
-  let intro = nb.def.intro;
-  if (cur === 3 && save.used.includes('copperGear')) intro = 'The copper gear is seated. Turn the casket and tap each glowing lamp.';
-  say(intro, 12000);
+  say(nb.def.intro, 9000);
 }
 async function presentCasket(b) {
   const c = b.casket;
@@ -1331,26 +1569,83 @@ function showRewards(anim) {
   rewards.position.y = anim ? restY(boxes[3]) : sizeOf(boxes[3]) + 0.55;
   scene.add(rewards);
 }
-function finish() {
-  save.done = true;
-  if (!save.items.includes('fragment1')) save.items.push('fragment1');
-  if (!save.items.includes('floor2Key')) save.items.push('floor2Key');
-  persist();
-  refreshBag();
-  $('donetext').textContent = ENDING;
-  $('done').hidden = false;
-  ui.pip.classList.add('hide');
+function awardReceipt() {
+  const q = generate('receiptTotal');
+  P().code = q.answer;
+  P().parts = q.numbers;
+  const dial = boxes[2] && boxes[2].mechs.find((m) => m.clue === 'receiptTape');
+  if (dial && !dial.solved) dial.q = clueQuestion('receiptTape', P().code, P().parts);
+  giveItem('receiptTape');
 }
-async function grantFloorReward(b) {
-  giveItem('fragment1');
-  giveItem('floor2Key');
-  showRewards(true);
-  const y0 = restY(b);
-  const y1 = sizeOf(b) + 0.55;
-  rewards.position.y = y0;
-  await tween(1400, (p) => { rewards.position.y = lerp(y0, y1, p); });
-  await wait(500);
-  finish();
+function awardChart() {
+  const q = generate('chartProduct');
+  P().code = q.answer;
+  P().parts = { a: q.a, b: q.b };
+  const dial = boxes[2] && boxes[2].mechs.find((m) => m.clue === 'teethChart');
+  if (dial && !dial.solved) dial.q = clueQuestion('teethChart', P().code, P().parts);
+  giveItem('teethChart');
+}
+function showSkip(on) {
+  const b = $('storyskip');
+  if (b) b.hidden = !on;
+}
+function showToast(floor) {
+  const t = $('toast');
+  if (!t) return;
+  $('toasttitle').textContent = `◈ Fragment ${ROMAN[floor.fragment - 1]} — ${floor.fragmentName}`;
+  $('toastbody').textContent = floor.n < 3 ? 'The floor door is open.' : 'The Division Mill is next. Floor 4 is still being built.';
+  t.hidden = false;
+}
+async function claimFragment(b) {
+  const floor = floorDef();
+  skipSeq = false;
+  showSkip(true);
+  giveItem(`fragment${floor.fragment}`);
+  giveItem(floor.key);
+  if (!save.placed.includes(floor.fragment)) save.placed.push(floor.fragment);
+  P().done = true;
+  P().box = 3;
+  see(save, floor.claim);
+  persist();
+  const lines = (BEATS[floor.claim] && BEATS[floor.claim].lines) || [];
+  if (!REDUCE && lines[0]) say(lines[0], 4200, { story: true, force: true });
+  const crystal = fragmentCrystal(floor.theme.crest);
+  const start = new THREE.Vector3();
+  b.display.getWorldPosition(start);
+  start.y += 1.1;
+  scene.add(crystal);
+  const end = new THREE.Vector3();
+  room.crest.getWorldPosition(end);
+  if (skipSeq) crystal.position.copy(end);
+  else {
+    await tween(1200, (p) => {
+      crystal.position.lerpVectors(start, end, p);
+      crystal.position.y += Math.sin(p * Math.PI) * 0.9;
+      crystal.rotation.y = p * 4;
+    });
+  }
+  room.crest.attach(crystal);
+  crystal.position.set(0, 0, 0.22);
+  room.crestMat.emissive.setHex(0x3ff0d0);
+  room.crestMat.emissiveIntensity = 1.6;
+  if (room.socket.material.emissive) {
+    room.socket.material.emissive.setHex(0x3ff0d0);
+    room.socket.material.emissiveIntensity = 2;
+  }
+  room.movers.forEach((obj) => { obj.userData.spin = true; });
+  if (lines[1] && !skipSeq && !REDUCE) say(lines[1], 4200, { story: true, force: true });
+  Snd.chime();
+  if (skipSeq) room.door.rotation.y = 1.7;
+  else await tween(1100, (p) => { room.door.rotation.y = 1.7 * p; });
+  if (floor.n === 3 && room.stair) room.stair.visible = true;
+  showSkip(false);
+  if (REDUCE) {
+    $('donetext').textContent = ENDING;
+    $('done').hidden = false;
+  } else showToast(floor);
+  if (floor.n === 3) playBeat('f3.teaser');
+  refreshHud();
+  refreshBag();
 }
 async function onCleared() {
   if (clearing) return;
@@ -1358,22 +1653,29 @@ async function onCleared() {
   busy = true;
   try {
     const b = boxes[cur];
-    if (cur === 0) {
-      giveItem('brassKey');
-      floatPickup(makeKey(), restY(b) + sizeOf(b) * 0.15);
-    }
-    if (cur === 1) {
-      awardSlip();
-      floatPickup(slipMesh(), restY(b) + sizeOf(b) * 0.15);
-    }
-    say(b.def.opened, 8000);
+    const reward = b.def.reward;
+    if (reward === 'brassKey') giveItem('brassKey');
+    if (reward === 'ledgerSlip') awardSlip();
+    if (reward === 'countingWheel') giveItem('countingWheel');
+    if (reward === 'receiptTape') awardReceipt();
+    if (reward === 'glassBead') giveItem('glassBead');
+    if (reward === 'bronzeCog') giveItem('bronzeCog');
+    if (reward === 'teethChart') awardChart();
+    if (reward === 'masterCog') giveItem('masterCog');
+    if (b.def.beat) playBeat(b.def.beat);
+    say(b.def.opened, 7000, { story: !!b.def.beat });
     await openLid(b);
-    if (cur === 2 && !save.items.includes('copperGear')) {
+    if (reward === 'casket' && !hasItem('copperGear')) {
       await presentCasket(b);
       return;
     }
-    if (cur < 3) await nestToNext(b);
-    else await grantFloorReward(b);
+    busy = false;
+    if (reward === 'fragment') {
+      if (view === 'inspect') await exitInspect();
+      await claimFragment(b);
+      return;
+    }
+    await nestToNext(b);
   } finally {
     clearing = false;
     busy = false;
@@ -1414,8 +1716,9 @@ function pickAtXY(x, y) {
   const r = canvas.getBoundingClientRect();
   ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  if (!boxes[cur]) return null;
-  const hits = ray.intersectObject(boxes[cur].group, true);
+  const targetBox = boxes[view === 'inspect' ? focus : cur];
+  if (!targetBox) return null;
+  const hits = ray.intersectObject(targetBox.group, true);
   for (const h of hits) {
     if (!shown(h.object)) continue;
     return { obj: h.object, point: h.point, mech: h.object.userData.mech || null, tag: h.object.userData.tag || null };
@@ -1430,9 +1733,35 @@ function hitPip(x, y) {
   ray.setFromCamera(ndc, camera);
   return ray.intersectObject(pip.root, true).some((h) => shown(h.object));
 }
+function boxIndexOf(obj) {
+  let o = obj;
+  while (o) {
+    if (o.userData && o.userData.boxIndex != null) return o.userData.boxIndex;
+    o = o.parent;
+  }
+  return null;
+}
 function onTapXY(x, y) {
-  if (busy) return;
+  if (busy || prologueOn) return;
   if (hitPip(x, y)) { whereNext(); return; }
+  if (view === 'room') {
+    applyCamera();
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const roots = [room ? room.root : null, ...boxes.map((b) => b.display)].filter(Boolean);
+    const hits = ray.intersectObjects(roots, true);
+    for (const hit of hits) {
+      if (hit.object.userData && hit.object.userData.door) { onDoor(); return; }
+      const idx = boxIndexOf(hit.object);
+      if (idx != null) { enterInspect(idx); return; }
+    }
+    if (room && room.door) {
+      const doorHits = ray.intersectObject(room.door, true);
+      if (doorHits.length) onDoor();
+    }
+    return;
+  }
   const h = pickAtXY(x, y);
   if (mode === 'casket') {
     const i = h ? choiceIndex(h.obj) : null;
@@ -1445,12 +1774,31 @@ function onTapXY(x, y) {
     if (slot) { selectSlot(slot); return; }
     if (!h.mech) return;
     if (h.mech.solved) { say('That part is already open. Find a lamp that is still glowing orange.', 4000); return; }
-    if (!h.mech.isReady()) { selectSlot(h.mech.lock || 'copperGear'); return; }
+    if (!h.mech.isReady()) {
+      if (h.mech.under && !h.mech.revealed) say('Tilt the box down. That panel is still shut.', 5000, { hint: true });
+      else selectSlot(h.mech.lock || boxes[focus].def.needsItem || 'copperGear');
+      return;
+    }
     zoomTo(h.mech);
   } else if (mode === 'zoom' && h?.mech === current && h.tag && !current.solved) current.act(h.tag);
 }
+function onDoor() {
+  if (save.placed.includes(floorNum)) {
+    if (floorNum < 3) mountFloor(floorNum + 1);
+    else showTeaser();
+    return;
+  }
+  say('The floor door opens when this floor\'s Fragment sits in the crest.', 6000, { hint: true });
+}
+function showTeaser() {
+  const t = $('teaser');
+  if (t) t.hidden = false;
+  else say('Something is grinding upstairs. The Division Mill is coming soon.', 7000, { story: true });
+}
 function beginPointer(x, y, kind, pointerId) {
   Snd.unlock();
+  if (prologueOn) return;
+  if ($('archivepop') && !$('archivepop').hidden) { $('archivepop').hidden = true; return; }
   if (pd) return;
   pd = { x, y, t: performance.now(), id: pointerId, kind, moved: 0 };
   if (kind !== 'touch' && pointerId != null) { try { canvas.setPointerCapture(pointerId); } catch (e) { /* ignore */ } }
@@ -1476,10 +1824,14 @@ function movePointer(x, y, pointerId) {
     dragMech.inner.getWorldPosition(p0);
     const hit = new THREE.Vector3();
     if (ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, p0), hit)) dragMech.dragX(dragMech.inner.worldToLocal(hit).x);
-  } else if (mode === 'overview' && !busy) {
+  } else if (view === 'inspect' && mode === 'overview' && !busy) {
     cam.az -= dx * 0.009;
-    cam.el = Math.max(0.05, Math.min(1.25, cam.el + dy * 0.006));
+    cam.el = Math.max(-0.95, Math.min(1.25, cam.el + dy * 0.006));
     orbitPos(cam.pos);
+    checkUnder();
+  } else if (view === 'room' && !busy) {
+    roomPar.az = Math.max(-0.14, Math.min(0.14, roomPar.az - dx * 0.004));
+    roomPar.el = Math.max(-0.07, Math.min(0.07, roomPar.el + dy * 0.003));
   }
 }
 function finishPointer(x, y, pointerId, cancel) {
@@ -1542,18 +1894,37 @@ $('snd').textContent = Snd.on ? '🔊' : '🔇';
 $('snd').addEventListener('click', () => { Snd.unlock(); $('snd').textContent = Snd.toggle() ? '🔊' : '🔇'; });
 let armed = 0;
 $('restart').addEventListener('click', () => {
-  if (performance.now() - armed < 3000) { localStorage.removeItem(SAVE_KEY); location.reload(); return; }
+  if (performance.now() - armed < 3000) {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(emptySave())); } catch (e) { /* private */ }
+    location.reload();
+    return;
+  }
   armed = performance.now();
   $('restart').classList.add('arm');
-  say('Tap ↺ again to restart the Welcome Workshop from the first box.', 3000);
+  say('Tap ↺ again to restart the Archive from the prologue.', 3000);
   setTimeout(() => $('restart').classList.remove('arm'), 3000);
 });
-$('again').addEventListener('click', () => { localStorage.removeItem(SAVE_KEY); location.reload(); });
+$('again').addEventListener('click', () => {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(emptySave())); } catch (e) { /* private */ }
+  location.reload();
+});
 addEventListener('resize', resize);
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !busy && mode === 'zoom') zoomOut(); });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || busy) return;
+  if (mode === 'zoom') zoomOut();
+  else if (view === 'inspect') exitInspect();
+});
 
 function pipTarget(out) {
-  const b = boxes[cur];
+  const b = boxes[view === 'room' ? cur : focus] || boxes[cur];
+  if (!b) return out.set(0, 2, 2);
+  if (view === 'room') {
+    b.display.getWorldPosition(out);
+    out.x -= 0.85;
+    out.y += 0.95;
+    out.z += 0.7;
+    return out;
+  }
   const sc = b.def.scale;
   if (pip.nudge && performance.now() > pip.nudgeUntil) pip.nudge = null;
   if (mode === 'zoom' && current) {
@@ -1584,9 +1955,9 @@ function pipTarget(out) {
 }
 function updatePip(t) {
   if (!pip || !boxes.length) return;
-  const sc = boxes[cur].def.scale;
+  const sc = (boxes[focus] || boxes[cur]).def.scale;
   const zooming = mode === 'zoom' || mode === 'casket';
-  const targetScale = sc * (zooming ? 0.62 : 1);
+  const targetScale = view === 'room' ? 1.15 : sc * (zooming ? 0.62 : 1);
   const nextScale = pip.placed ? lerp(pip.root.scale.x, targetScale, 0.15) : targetScale;
   pip.root.scale.setScalar(nextScale);
   const hinting = performance.now() < pipHintUntil;
@@ -1616,16 +1987,34 @@ function frame() {
     if (p >= 1) { tweens.splice(i, 1); tw.res(); }
   }
   const t = clock.getElapsedTime();
-  if (boxes[cur]) {
-    boxes[cur].mechs.forEach((m) => {
-      if (m.solved) return;
-      const ready = m.isReady();
+  boxes.forEach((b, i) => {
+    const state = boxState(i);
+    b.mechs.forEach((m) => {
+      if (!m.lampMat) return;
+      if (m.solved || state === 'solved') {
+        m.lampMat.emissive.setHex(0x3ff0d0);
+        m.lampMat.emissiveIntensity = 1.4;
+        return;
+      }
+      const ready = state === 'active' && m.isReady();
       m.lampMat.emissive.setHex(ready ? 0xffa630 : 0x163840);
-      m.lampMat.emissiveIntensity = ready ? 0.7 + Math.sin(t * 3 + m.w) * 0.5 : 0.35;
+      m.lampMat.emissiveIntensity = ready ? 0.7 + Math.sin(t * 3 + m.w) * 0.5 : 0.2;
+    });
+    if (b.slot && b.slot.seated) b.slot.gear.rotation.y = t * 0.7;
+  });
+  if (room) {
+    room.spots.forEach((spot, i) => {
+      const state = boxState(i);
+      spot.intensity = state === 'active' ? 9 : state === 'solved' ? 1.5 : 0;
+    });
+    room.movers.forEach((obj, i) => {
+    if (obj.userData.spin || (floorNum === 1 && save.placed.includes(1))) obj.rotation.z += 0.004 + i * 0.001;
+    if (floorNum === 2 && save.placed.includes(2)) obj.rotation.z += 0.01;
+    if (floorNum === 3 && save.placed.includes(3)) obj.rotation.y += 0.012;
     });
   }
+  if (view === 'room' && !busy) applyRoomCamera();
   if (rewards) rewards.rotation.y = t * 1.1;
-  if (boxes[3] && boxes[3].slot && boxes[3].slot.seated) boxes[3].slot.gear.rotation.y = t * 0.7;
   applyCamera();
   updatePip(t);
   renderer.render(scene, camera);
@@ -1649,59 +2038,231 @@ function screenOf(vec) {
   return { x: (v.x * 0.5 + 0.5) * r.width + r.left, y: (-v.y * 0.5 + 0.5) * r.height + r.top, ndcZ: v.z };
 }
 
-(async function boot() {
-  try { const r = await fetch('./data/curriculum.json'); if (r.ok) setData(await r.json()); } catch (e) { /* built-in templates */ }
-  save = loadSave();
-  if (!save.done && save.box >= 2 && save.box < 3 && save.items.includes('copperGear')) {
-    addIds(save.solved, MECH_IDS.b3);
-    save.box = 3;
-  }
-  persist();
-  buildBoxes();
-  cur = save.box;
-  boxes.forEach((b, k) => {
-    b.group.visible = k === cur;
-    b.group.position.set(0, restY(b), 0);
-    b.group.scale.setScalar(b.def.scale);
+const sharedMats = new Set([M.brass, M.darkBrass, M.gold, M.copper, M.iron, M.felt, M.bead, M.hit]);
+function disposeTree(root) {
+  if (!root) return;
+  const mats = new Set();
+  root.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose();
+    const list = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+    list.forEach((mat) => { if (mat && !sharedMats.has(mat)) mats.add(mat); });
   });
-  boxes[cur].mechs.forEach((m) => { if (save.solved.includes(m.id)) { m.solved = true; solveAnim(m, false); } });
-  if (boxes[3].slot && save.used.includes('copperGear')) {
-    boxes[3].slot.gear.visible = true;
-    boxes[3].slot.empty.visible = false;
-    boxes[3].slot.gear.position.y = 0.04;
-    boxes[3].slot.seated = true;
+  mats.forEach((mat) => {
+    if (mat.map && mat.map !== woodTex && mat.map !== tableTex) mat.map.dispose();
+    mat.dispose();
+  });
+}
+function disposeFloor() {
+  if (room) { room.dispose(); room = null; }
+  boxes.forEach((b) => { disposeTree(b.display); scene.remove(b.display); });
+  boxes = [];
+  if (rewards) { disposeTree(rewards); scene.remove(rewards); rewards = null; }
+}
+function restoreFloor() {
+  if (floorNum === 1 && !P().done && P().box >= 2 && P().box < 3 && P().items.includes('copperGear')) P().box = 3;
+  cur = P().done ? 3 : P().box;
+  focus = cur;
+  boxes.forEach((b, i) => {
+    if (P().done || i < cur) b.lid.rotation.x = -1.95;
+    b.mechs.forEach((m) => {
+      if (P().done || P().solved.includes(m.id)) { m.solved = true; solveAnim(m, false); }
+      if (m.lock && P().used.includes(m.lock)) { m.unlocked = true; seatKey(m); }
+      if (m.under && (m.solved || P().done)) { m.revealed = true; if (m.underCover) m.underCover.visible = false; }
+    });
+    if (b.slot && P().used.includes(b.slot.itemId)) {
+      b.slot.gear.visible = true;
+      b.slot.empty.visible = false;
+      b.slot.gear.position.y = 0.05;
+      b.slot.seated = true;
+    }
+  });
+  if (room && save.placed.includes(floorNum)) {
+    room.door.rotation.y = 1.7;
+    room.crestMat.emissive.setHex(0x3ff0d0);
+    room.crestMat.emissiveIntensity = 1.5;
+    room.movers.forEach((obj) => { obj.userData.spin = true; });
+    if (floorNum === 3 && room.stair) room.stair.visible = true;
   }
+}
+function mountFloor(n, opt = {}) {
+  disposeFloor();
+  floorNum = n;
+  save.floor = n;
+  const def = floorDef();
+  scene.fog.color.set(def.theme.fog);
+  scene.background.set(def.theme.fog);
+  sun.color.set(def.theme.keyLight);
+  fill.color.set(def.theme.accent);
+  room = buildRoom({ ...def.theme, numeral: def.numeral });
+  scene.add(room.root);
+  buildBoxes();
+  restoreFloor();
+  view = 'room';
+  mode = 'overview';
+  underWrong = 0;
+  roomPar.az = 0;
+  roomPar.el = 0;
+  applyRoomCamera();
+  persist();
+  refreshHud();
+  refreshBag();
+  if (!opt.quiet && def.enter) playBeat(def.enter);
+}
+function renderArchive() {
+  const pop = $('archivepop');
+  if (!pop) return;
+  const tab = pop.dataset.tab || 'floors';
+  $('tabfloors').classList.toggle('on', tab === 'floors');
+  $('tabfrags').classList.toggle('on', tab !== 'floors');
+  $('floormap').hidden = tab !== 'floors';
+  $('codex').hidden = tab === 'floors';
+  const map = $('floormap');
+  map.innerHTML = '';
+  const heart = document.createElement('div');
+  heart.className = 'heart';
+  heart.innerHTML = `<b>The Heart of the Archive</b><div class="dots">${ROMAN.map((_, i) => `<i class="${save.fragments.includes(i + 1) ? 'on' : ''}"></i>`).join('')}</div>`;
+  map.appendChild(heart);
+  TOWER.forEach((f) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const open = f.n <= 3 && (f.n === 1 || save.placed.includes(f.n - 1));
+    const prog = save.floors[f.n];
+    const solved = !prog ? 0 : prog.done ? 4 : prog.box;
+    btn.className = `ftile${open ? ' open' : ' locked'}${f.n === floorNum ? ' here' : ''}`;
+    if (f.teaser) btn.textContent = 'IV · The Division Mill — coming soon';
+    else if (!open) btn.textContent = `${ROMAN[f.n - 1]} · ?`;
+    else btn.textContent = `${ROMAN[f.n - 1]} · ${f.name} · ${solved}/4${save.fragments.includes(f.n) ? ' ◈' : ''}`;
+    btn.addEventListener('click', () => {
+      if (f.teaser) { showTeaser(); return; }
+      if (!open) { say('That door is still locked.', 4000, { hint: true }); return; }
+      pop.hidden = true;
+      if (f.n !== floorNum) mountFloor(f.n);
+    });
+    map.appendChild(btn);
+  });
+  const codex = $('codex');
+  codex.innerHTML = '';
+  FRAGMENT_CODEX.forEach((frag) => {
+    const got = save.fragments.includes(frag.n);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `socket${got ? ' got' : ''}`;
+    const memory = got && frag.beat && BEATS[frag.beat] ? BEATS[frag.beat].memory : `Floor ${frag.n}`;
+    card.innerHTML = got ? `<b>${ROMAN[frag.n - 1]} · ${frag.name}</b><small>${memory}</small>` : `<b>${ROMAN[frag.n - 1]}</b><small>Floor ${frag.n}</small>`;
+    if (got && frag.beat) card.addEventListener('click', () => { playBeat(frag.beat, { replay: true }); pop.hidden = true; });
+    codex.appendChild(card);
+  });
+  const replay = document.createElement('button');
+  replay.type = 'button';
+  replay.textContent = '▶ Replay prologue';
+  replay.addEventListener('click', () => { pop.hidden = true; runPrologue(); });
+  codex.appendChild(replay);
+}
+function openArchive(tab) {
+  const pop = $('archivepop');
+  if (!pop) return;
+  pop.hidden = false;
+  pop.dataset.tab = tab || 'floors';
+  renderArchive();
+}
+async function runPrologue() {
+  const bar = $('prologue');
+  if (!bar) return;
+  prologueOn = true;
+  bar.hidden = false;
+  sun.intensity = 1.8;
+  if (hemi) hemi.intensity = 0.7;
+  if (room) room.lampLight.intensity = 1.4;
+  const lines = [...BEATS['p0.coldopen'].lines, ...BEATS['p1.premise'].lines];
+  let stop = false;
+  const skipBtn = $('proskip');
+  const bumpers = [];
+  const next = () => new Promise((res) => {
+    const timer = setTimeout(res, 2600);
+    const go = () => { clearTimeout(timer); res(); };
+    bumpers.push(go);
+    bar.onclick = (e) => { if (e.target === skipBtn) return; go(); };
+    if (skipBtn) skipBtn.onclick = (e) => { e.stopPropagation(); stop = true; go(); };
+  });
+  for (let n = 0; n < lines.length; n++) {
+    if (stop) break;
+    $('protext').textContent = lines[n];
+    if (n === 0 && room) room.lampLight.intensity = 2.5;
+    if (n === 1) sun.intensity = 3.6;
+    if (n >= 2 && hemi) hemi.intensity = 1.25;
+    await next();
+  }
+  see(save, 'p0.coldopen');
+  see(save, 'p1.premise');
+  persist();
+  bar.hidden = true;
+  prologueOn = false;
+  sun.intensity = 3.6;
+  if (hemi) hemi.intensity = 1.25;
+  if (room && floorDef().theme.props === 'workshop') room.lampLight.intensity = 2.4;
+  if (boxes[0]) say(boxes[cur].def.intro, 8000);
+}
+function wireChrome() {
+  const arch = $('archive');
+  if (arch) arch.addEventListener('click', () => { Snd.unlock(); openArchive('floors'); });
+  const close = $('archiveclose');
+  if (close) close.addEventListener('click', () => { $('archivepop').hidden = true; });
+  const tabF = $('tabfloors');
+  const tabC = $('tabfrags');
+  if (tabF) tabF.addEventListener('click', () => openArchive('floors'));
+  if (tabC) tabC.addEventListener('click', () => openArchive('frags'));
+  const back = $('roomback');
+  if (back) back.addEventListener('click', () => { if (!busy) { if (mode === 'zoom') zoomOut().then(() => exitInspect()); else exitInspect(); } });
+  const go = $('toastgo');
+  if (go) go.addEventListener('click', () => { $('toast').hidden = true; onDoor(); });
+  const map = $('toastmap');
+  if (map) map.addEventListener('click', () => { $('toast').hidden = true; openArchive('floors'); });
+  const teaser = $('teaserclose');
+  if (teaser) teaser.addEventListener('click', () => { $('teaser').hidden = true; });
+  const story = $('storyskip');
+  if (story) story.addEventListener('click', () => { skipSeq = true; });
+}
+
+(async function boot() {
+  const pageErrors = [];
+  addEventListener('error', (e) => pageErrors.push(String(e.message)));
+  try { const r = await fetch('./data/curriculum.json'); if (r.ok) setData(await r.json()); } catch (e) { /* built-in templates */ }
+  const loaded = loadGame(localStorage);
+  save = loaded.save;
+  applyWrites(localStorage, loaded.writes);
+  const shot = params.get('shot');
+  if (DEBUG && shot === 'floor2') {
+    save.fragments = [1]; save.placed = [1]; save.keys = ['floor2Key']; save.floor = 2;
+    save.story.seen = [...new Set([...save.story.seen, 'p0.coldopen', 'p1.premise'])];
+  }
+  if (DEBUG && shot === 'floor3') {
+    save.fragments = [1, 2]; save.placed = [1, 2]; save.keys = ['floor2Key', 'floor3Key']; save.floor = 3;
+    save.story.seen = [...new Set([...save.story.seen, 'p0.coldopen', 'p1.premise'])];
+  }
+  if (DEBUG && (shot === 'floor1' || shot === 'archive')) {
+    save.story.seen = [...new Set([...save.story.seen, 'p0.coldopen', 'p1.premise'])];
+  }
+  mountFloor(save.floor || 1, { quiet: true });
   pip = buildPip();
   resize();
-  setOverview();
+  applyRoomCamera();
   camera.position.copy(cam.pos);
   camera.lookAt(cam.target);
   updatePip(0);
-  refreshHud();
-  refreshBag();
+  wireChrome();
   frame();
-  $('loading').classList.add('gone');
-  if (save.done) {
-    cur = 3;
-    boxes.forEach((b, k) => { b.group.visible = k === 3; b.group.position.set(0, restY(b), 0); });
-    boxes[3].lid.rotation.x = -1.95;
-    boxes[3].mechs.forEach((m) => { m.solved = true; solveAnim(m, false); });
-    if (boxes[3].slot) {
-      boxes[3].slot.gear.visible = true;
-      boxes[3].slot.empty.visible = false;
-      boxes[3].slot.gear.position.y = 0.04;
-      boxes[3].slot.seated = true;
-    }
-    showRewards(false);
-    refreshHud();
-    finish();
-  } else if (boxes[cur].mechs.every((m) => m.solved)) onCleared();
-  else {
-    let intro = boxes[cur].def.intro;
-    if (cur === 3 && save.used.includes('copperGear')) intro = 'The copper gear is seated. Turn the casket and tap each glowing lamp.';
-    say(intro, 12000);
+  const loading = $('loading');
+  loading.classList.add('gone');
+  setTimeout(() => { loading.hidden = true; }, 700);
+  const fresh = floorNum === 1 && !loaded.migrated && P().box === 0 && !P().solved.length && !save.story.seen.includes('p0.coldopen');
+  if (shot === 'prologue' || (fresh && !shot)) await runPrologue();
+  else if (shot === 'archive') openArchive('floors');
+  else if (!P().done && boxes[cur] && boxes[cur].mechs.length && boxes[cur].mechs.every((m) => m.solved)) onCleared();
+  else if (!fresh && boxes[cur]) say(boxes[cur].def.intro, 8000);
+  if (DEBUG && window.mbDebug) {
+    window.mbDebug.ready = true;
+    window.mbDebug.errors = pageErrors;
   }
-  if (DEBUG && window.mbDebug) window.mbDebug.ready = true;
   if (!DEBUG && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();
 
@@ -1709,9 +2270,10 @@ if (DEBUG) {
   window.mbDebug = {
     ready: false,
     state: () => ({
-      box: cur, mode, busy, clearing, solved: [...save.solved], done: !!save.done,
-      current: current?.id || null, items: [...save.items], used: [...save.used],
-      code: save.code, pending: pendingSlot, needs: blockerItem(),
+      floor: floorNum, view, box: cur, focus, mode, busy, clearing, solved: [...P().solved], done: !!P().done,
+      fragments: [...save.fragments], placed: [...save.placed], keys: [...save.keys],
+      current: current?.id || null, items: [...P().items], used: [...P().used],
+      code: P().code, pending: pendingSlot, needs: blockerItem(),
       az: cam.az, el: cam.el, name: boxes[cur]?.def.name || '',
       hinting: performance.now() < pipHintUntil,
     }),
@@ -1724,7 +2286,7 @@ if (DEBUG) {
       while (busy) await wait(40);
       if (mode !== 'zoom') await zoomTo(m);
       while (busy) await wait(40);
-      if (wrongFirst && !m.codeStage) {
+      if (wrongFirst && !m.codeStage && m.type !== 'order' && m.type !== 'array') {
         if (m.type === 'slider') m.setValue((m.q.answer + 1) % m.cells.length);
         else if (m.type === 'subbar' || m.type === 'choice') m.setValue(m.q.choices.find((c) => c !== m.q.answer));
         else m.setValue(m.q.answer + 1);
@@ -1803,6 +2365,54 @@ if (DEBUG) {
     pick(x, y) {
       const h = pickAtXY(x, y);
       return { pip: hitPip(x, y), slot: h ? slotOf(h.obj) : null, mech: h?.mech?.id || null, tag: h?.tag || null, choice: h ? choiceIndex(h.obj) : null };
+    },
+    view: () => view,
+    floor: () => floorNum,
+    boxStates: () => boxes.map((b, i) => boxState(i)),
+    fragments: () => [...save.fragments],
+    skipStory: () => { skipSeq = true; prologueOn = false; const bar = $('prologue'); if (bar) bar.hidden = true; },
+    grant: (id) => giveItem(id),
+    async gotoFloor(n) { await mountFloor(n); },
+    async viewBoxInspection(id) {
+      const i = boxes.findIndex((b) => b.def.id === id);
+      if (i < 0) return 'missing';
+      if (boxState(i) === 'dormant') { cur = i; P().box = i; }
+      await enterInspect(i);
+      return view;
+    },
+    async tiltUnder(id) {
+      const i = id ? boxes.findIndex((b) => b.def.id === id) : focus;
+      if (view !== 'inspect') await enterInspect(i < 0 ? cur : i);
+      cam.el = -0.85;
+      orbitPos(cam.pos);
+      checkUnder();
+      return cam.el;
+    },
+    async solveBox(id) {
+      const i = boxes.findIndex((b) => b.def.id === id);
+      if (i < 0) return 'missing';
+      cur = i;
+      const need = boxes[i].def.needsItem;
+      if (need && !P().used.includes(need)) { giveItem(need); await insertItem(need); }
+      let guard = 0;
+      while (guard < 8 && boxes[i].mechs.some((m) => !m.solved)) {
+        if (blockerItem() === 'under') await this.tiltUnder(id);
+        const step = await this.solveCurrent(false);
+        if (step === 'none' || step === 'locked') break;
+        guard += 1;
+      }
+      return boxes[i].mechs.map((m) => [m.id, m.solved]);
+    },
+    async solveFloor(n) {
+      if (n && n !== floorNum) await mountFloor(n);
+      for (const b of boxes) {
+        if (P().done) break;
+        await this.solveBox(b.def.id);
+        if (mode === 'casket') await this.solveCasket();
+        let spins = 0;
+        while (busy || clearing) { await wait(40); if (++spins > 80) break; }
+      }
+      return { floor: floorNum, done: P().done, fragments: [...save.fragments] };
     },
   };
 }

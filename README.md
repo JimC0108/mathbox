@@ -1,50 +1,50 @@
-# MathBox: The Archive of Wonders — Floor 1 (Phase A)
+# MathBox: The Archive of Wonders — Prologue and Floors 1–3
 
-A 3D puzzle-box math game for Grade 4 (DepEd MATATAG, Q1 Number & Algebra), in the spirit of *The Box / The Room*.
-Floor 1 is **The Welcome Workshop**: four linked boxes about place value, addition, rounding, and expanded form.
+A 3D puzzle-box math game for Grade 4. The math follows **Grade 4 Math (Revised K to 10) - 3 Terms** (1st Term through 3rd Term): place value, comparing and ordering, addition and subtraction with regrouping, number patterns, multiplication, and factors and multiples.
 
-This branch is a preview. It is not published to GitHub Pages until you approve it. The live site stays on `main`.
+This branch is a preview. It is not the live GitHub Pages build until you merge it.
 
 ## Run
-Any static web server works (relative paths only, no build step, no internet needed):
+
+Any static server works. There is no build step.
 
 ```
 python -m http.server 8000
-# open http://localhost:8000/
 ```
 
-Opening `index.html` directly from disk (file://) will not work, because browsers block ES modules there.
-On a phone or PC served over http(s), use the browser's "Install" / "Add to Home Screen" option. A service worker caches everything so it then plays offline.
+Open `http://localhost:8000/`. Opening `index.html` from disk will not work, because browsers block ES modules there. On a phone or computer served over http(s), use Install / Add to Home Screen. The service worker then keeps the game available offline.
 
 ## How to play
-- Drag to turn the box. Tap a part with a glowing orange lamp to zoom in. ◀ Back (or Esc) zooms out.
-- A dim blue lamp means that part is waiting for an item. Tap it, then tap the item in **Bag**.
-- Number drums: tap a drum or ▲ to count up, ▼ to count down, then **Try it**.
-- Place-value track and the difference bar: drag the token (or tap a mark), then **Try it**.
-- Bead abacus: tap a rod to add a bead, ▼ to remove one, then **Try it**.
-- Keys and gears: tap the one you choose.
-- Pip is the small clockwork firefly beside the box. Tap Pip for a hint about where to look next. A wrong answer gets one of three hints. Hints never show the answer.
-- The ledger slip is a clue: open Bag and read the 4-digit code, then set it on the Strongbox dial.
+
+The Archive is a tower of rooms. Each room shows four puzzle boxes at once. The lit box is the one you can open. Tap it to step close, drag to turn it (tilt underneath on later floors), and tap a glowing lamp.
+
+- **Archive** (◈ n/10) opens the tower map and the Fragment Codex.
+- **Bag** holds items and floor keys. Tap a slot on a box, then tap the item that fits.
+- Number drums, tracks, beads, keys, order rails, and peg arrays each have a **Try it** button, except keys and gears, which submit when you tap them.
+- Pip, the clockwork firefly, gives hints. A wrong answer gets one of three hints. Hints never show the answer.
+- The first visit plays a short prologue. **Skip ▸** jumps ahead. You can replay it from the Fragment Codex.
 - Progress saves automatically. Tap ↺ twice to restart. 🔊 toggles sound.
 
-## Boxes
-| Box | Mechanisms | Gives |
-|---|---|---|
-| 1 The Greeting Dial | 4 number drums (front), place-value track (right), rounding keys (left) | A small brass key |
-| 2 The Apprentice Ledger | bead abacus (front), gear lock (right), drawer with 3 drums (left, needs the brass key), difference bar (back) | A ledger slip with a 4-digit code |
-| 3 The Workshop Strongbox | 4 number drums that first take the code (front), hundreds keys (right), vault track (left), casket lid drums (top). After it opens, a nested casket asks one short question and a hidden compartment holds a copper gear | The copper gear |
-| 4 The Curator's Casket | gear slot on the lid (needs the copper gear), expanded-form dial (front), thousand keys (right), expanded-form plates (left), rounding dials (back) | Fragment 1 and the key to Floor 2 |
+## Floors
 
-Floor 2, the Grand Counting Room, is not playable yet. The Floor 2 key stays in the bag.
+| Floor | Room | Boxes | Fragment |
+|---|---|---|---|
+| 1 | The Welcome Workshop | Greeting Dial → Apprentice Ledger → Workshop Strongbox (and its nested casket) → Curator's Casket | I · The Spark |
+| 2 | The Grand Counting Room | Tally Cabinet → Counting Chest → Treasurer's Lockbox (look underneath) → Grand Abacus | II · The Tally |
+| 3 | The Gear Gallery | Display Case → Cog Cabinet → Gear-Train Box (look underneath) → Gallery Orrery | III · The Cog |
 
-Questions are generated with random numbers each time (`src/questions.js`). The word-problem stories and competency labels come from `data/curriculum.json`.
+Floor 4, The Division Mill, is shown on the map as coming soon. Floors 5–10 stay locked.
 
-## Saves
-The save key is still `mathbox.v0.1.save`, so an older prologue save loads here. A finished prologue keeps Boxes 1–3 solved and starts at Box 4 with the copper gear ready to place. The Floor 1 fragment is awarded by Box 4.
+An older `mathbox.v0.1.save` is migrated into `mathbox.v0.2.save` and is never deleted.
 
 ## Files
-`index.html`, `src/main.js` (scene, mechanisms, camera, flow), `src/questions.js`, `src/style.css`, `src/vendor/three.module.js` (r160, local), `data/curriculum.json`, `manifest.webmanifest`, `sw.js`, `icons/`.
-When you change files, bump `VERSION` in `sw.js` so installed copies update.
+
+`index.html`, `src/main.js`, `src/questions.js`, `src/save.js`, `src/floors.js`, `src/story.js`, `src/rooms/shell.js`, `src/style.css`, `src/vendor/three.module.js` (r160, local), `data/curriculum.json`, `manifest.webmanifest`, `sw.js`, `icons/`.
+
+When you change files, `VERSION` in `sw.js` has to change so installed copies update.
 
 ## Testing
-`?debug=1` exposes `window.mbDebug` (`solveCurrent()`, `solveCasket()`, `state()`, `zoomTo(id)`, ...) for automated playthroughs. It does nothing without the flag.
+
+`npm test` runs the question generators and the save-migration fixtures.
+
+`?debug=1` exposes `window.mbDebug` (`solveCurrent()`, `solveFloor(n)`, `gotoFloor(n)`, `tiltUnder()`, …). It does nothing without the flag. `?shot=prologue`, `floor1`, `floor2`, `floor3`, or `archive` frames those screens for review.

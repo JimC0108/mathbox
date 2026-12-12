@@ -6,8 +6,11 @@ button:active{transform:translateY(1px)}
 button:disabled{opacity:.45}
 #hud{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:linear-gradient(#120d0aee,#120d0a00);pointer-events:none;z-index:4}
 #hud>*{pointer-events:auto}
-.brand{display:flex;flex-direction:column;line-height:1.1;flex:none}
-.brand b{letter-spacing:.2em;color:#e9c46a;font-size:15px}.brand small{font-size:11px;opacity:.75}
+.brand{display:flex;flex-direction:column;line-height:1.1;flex:none;gap:2px;align-items:flex-start}
+.brand b{letter-spacing:.16em;color:#e9c46a;font-size:13px}.brand small{font-size:11px;opacity:.8;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#archive,#roomback{font-size:14px;min-height:44px;min-width:44px;padding:.35em .6em}
+#archive em{font-style:normal;color:#7ff5dc}
+#roomback[hidden]{display:none}
 #boxinfo{flex:1;min-width:0;text-align:center;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:2px}
 #boxname{letter-spacing:.04em}
 #boxsub{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;opacity:.9}
@@ -35,6 +38,57 @@ button:disabled{opacity:.45}
 .bico.gear{background:radial-gradient(circle at 40% 40%,#f0b27a,#8a3e16);border-radius:50%}
 .bico.frag{background:linear-gradient(135deg,#bffff4,#1a8f80);transform:rotate(45deg) scale(.72)}
 .bico.fkey{background:linear-gradient(160deg,#fff1c2,#c9a04a)}
+.bico.wheel{background:radial-gradient(circle,#f0d48a 35%,#8a6420 36%,#f0d48a 42%,#8a6420 43%);border-radius:50%}
+.bico.tape{background:linear-gradient(#f7edd4,#cbb98a)}
+.bico.bead{background:radial-gradient(circle at 35% 35%,#e7f7ff,#3a8fb5);border-radius:50%}
+.bico.cog,.bico.mastercog{background:conic-gradient(#e0b07a,#6a4a28,#e0b07a,#6a4a28,#e0b07a);border-radius:50%}
+.bico.chart{background:linear-gradient(#f4efe2,#b7c4ce)}
+.bagtabs{display:flex;gap:6px;margin:0 0 8px}
+.bagtabs button{flex:1;min-height:44px;font-size:14px}
+.bagtabs button.on{border-color:#3ff0d0;color:#eafff8}
+#pip.story{border-color:#e9c46a;background:#2a1c10f2}
+#pip.story .pipname{color:#ffd98a}
+#archivepop{position:fixed;z-index:8;background:#1d140df8;border:1px solid #c9a04a;color:#f6e7c8;overflow:auto}
+#archivepop[hidden]{display:none}
+.sheetbar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sheetbar h3{margin:0;color:#e9c46a}
+.tabs{display:flex;gap:8px;margin:8px 0}
+.tabs button{flex:1;min-height:44px}
+.tabs button.on{border-color:#3ff0d0}
+.ftile{display:block;width:100%;text-align:left;margin:0 0 6px;min-height:44px}
+.ftile.locked{opacity:.55}
+.ftile.here{border-color:#3ff0d0}
+.heart{text-align:center;margin:0 0 8px;padding:8px;border:1px solid #8a6a32;border-radius:12px}
+.heart b{color:#e9c46a}
+.dots{margin-top:6px}
+.dots i{display:inline-block;width:10px;height:10px;margin:0 3px;border-radius:50%;background:#2a3a38;border:1px solid #3ff0d0}
+.dots i.on{background:#3ff0d0;box-shadow:0 0 8px #3ff0d0}
+.socket{display:block;width:100%;text-align:left;margin:0 0 6px;min-height:44px}
+.socket small{display:block;font-size:12px;opacity:.8;font-weight:normal}
+.socket.got{border-color:#3ff0d0}
+#prologue{position:fixed;inset:0;z-index:9;display:flex;align-items:flex-end;justify-content:center;background:linear-gradient(#0000,#120d0acc 70%);padding:0 12px calc(18px + env(safe-area-inset-bottom))}
+#prologue[hidden]{display:none}
+.dbar{width:min(680px,100%);display:flex;gap:10px;align-items:center;background:linear-gradient(#4a3018,#2a1a10);border:2px solid #d6aa50;border-radius:16px;padding:12px;box-shadow:0 10px 30px #000a}
+.badge{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#123832;color:#7ff5dc;border:1px solid #3ff0d0;font-size:12px}
+#protext{flex:1;margin:0;font-size:16px;line-height:1.35}
+#proskip{flex:none;min-height:44px}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100% - 20px));z-index:6;background:#1d140df2;border:1px solid #c9a04a;border-radius:14px;padding:12px}
+#toast[hidden]{display:none}
+#toast b{color:#7ff5dc}
+#toast p{margin:6px 0}
+.toastbtns{display:flex;gap:8px}
+.toastbtns button{flex:1;min-height:44px}
+#storyskip{position:fixed;top:calc(64px + env(safe-area-inset-top));right:12px;z-index:9;min-height:44px}
+#storyskip[hidden]{display:none}
+#teaser{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:#0b0806cc}
+#teaser[hidden]{display:none}
+#teaser .card{width:min(420px,90vw);text-align:center;background:#1d140d;border:1px solid #c9a04a;border-radius:18px;padding:22px}
+@media (max-width:799px){
+  #archivepop{left:0;right:0;bottom:0;max-height:70vh;border-radius:18px 18px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+}
+@media (min-width:800px){
+  #archivepop{top:0;right:0;bottom:0;width:min(380px,40vw);border-radius:0;padding:16px}
+}
 #pip{position:fixed;left:50%;transform:translateX(-50%);top:calc(62px + env(safe-area-inset-top));width:min(560px,92vw);display:flex;gap:10px;align-items:flex-start;background:#1d140dd9;border:1px solid #8a6a32;border-radius:14px;padding:9px 12px;font-size:14px;line-height:1.35;transition:opacity .4s;z-index:5;pointer-events:none}
 #pip.hide{opacity:0}
 #pip p{margin:0;pointer-events:auto}
@@ -55,11 +109,14 @@ button:disabled{opacity:.45}
 #done h1{color:#e9c46a;margin:.3em 0;font-size:24px}#done p{line-height:1.4;font-size:15px}
 .frag{width:56px;height:56px;margin:0 auto;transform:rotate(45deg);background:linear-gradient(135deg,#bffff4,#2fd6bd 50%,#0d5c52);box-shadow:0 0 24px #3ff0d0}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#120d0a;font-size:18px;color:#e9c46a;transition:opacity .5s;z-index:8}
-#loading.gone{opacity:0;pointer-events:none}
+#loading.gone{opacity:0;visibility:hidden;pointer-events:none}
 @media (max-width:520px){
+  .brand{flex-direction:row;align-items:center;gap:6px}
   .brand b{letter-spacing:.08em;font-size:12px}
-  .brand small{font-size:10px}
+  .brand small{display:none}
   #boxinfo{font-size:12px}
+  #boxsub{display:none}
+  #pip{top:calc(96px + env(safe-area-inset-top))}
   .tools button{padding:.3em .45em;font-size:14px}
   #bag{font-size:13px}
   #pip{font-size:13px;padding:8px 10px}
