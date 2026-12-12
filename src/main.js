@@ -4,7 +4,8 @@ import { generate, setData, fmt, clueQuestion } from './questions.js';
 import { SAVE_KEY, LEGACY_KEY, emptySave, loadGame, applyWrites, isFragmentId, fragmentNumber, isKeyId } from './save.js';
 import { FLOORS, ITEMS, floorByNumber, TOWER, ROMAN } from './floors.js';
 import { BEATS, FRAGMENT_CODEX, see } from './story.js';
-import { SLOTS, buildRoom, buildPrologue, fragmentCrystal } from './rooms/shell.js';
+import { SLOTS, buildRoom } from './rooms/shell.js';
+import { createArt } from './art.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -106,14 +107,23 @@ const Snd = (() => {
 })();
 
 const canvas = $('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: DEBUG });
+const art = createArt({
+  onBox: (i) => { Snd.unlock(); enterInspect(i); },
+  onDoor: () => { Snd.unlock(); onDoor(); },
+  onPip: () => { Snd.unlock(); whereNext(); },
+  canAct: () => !busy && !prologueOn && view === 'room',
+});
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: DEBUG });
+renderer.setClearColor(0x000000, 0);
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.28;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x120d0a);
+// The painted room art sits behind this transparent canvas; only the inspected box (and Pip) is drawn in 3D.
+scene.background = null;
 scene.fog = new THREE.Fog(0x120d0a, 28, 64);
 const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
 
@@ -915,7 +925,7 @@ let rewards = null;
 function overviewDist(b) {
   const s = sizeOf(b) * 1.75;
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  return Math.max((s / 2) / t, (s / 2) / (t * camera.aspect)) * 1.12;
+  return Math.max((s / 2) / t, (s / 2) / (t * camera.aspect)) * 1.4;
 }
 function orbitPos(out = new THREE.Vector3()) {
   return out.set(Math.sin(cam.az) * Math.cos(cam.el), Math.sin(cam.el), Math.cos(cam.az) * Math.cos(cam.el)).multiplyScalar(cam.dist).add(cam.target);
@@ -1079,6 +1089,22 @@ function refreshHud() {
   }
   $('bag').classList.toggle('need', !!(pendingSlot && hasItem(pendingSlot)));
   refreshArchiveBadge();
+  syncArt();
+}
+function syncArt() {
+  if (prologueOn) return;
+  art.update({
+    floor: floorNum,
+    names: boxes.map((x) => x.def.name),
+    states: boxes.map((x, i) => boxState(i)),
+    doorOpen: save.placed.includes(floorNum),
+    nextLabel: floorNum < 3 ? 'Floor ' + ROMAN[floorNum] + ' ▸' : 'Upstairs ▸',
+  });
+}
+function setViewClass() {
+  document.body.classList.toggle('view-room', view === 'room');
+  document.body.classList.toggle('view-inspect', view === 'inspect');
+  document.body.classList.toggle('view-prologue', view === 'prologue');
 }
 function blockerItem() {
   if (!boxes.length || mode === 'casket') return null;
@@ -1409,7 +1435,7 @@ function refreshArchiveBadge() {
 }
 function shakeBox(b) {
   if (!b) return;
-  tween(420, (p) => { b.display.rotation.z = Math.sin(p * Math.PI * 6) * 0.05 * (1 - p); });
+  art.shake(b.index);
 }
 async function enterInspect(i) {
   if (!boxes[i] || prologueOn) return;
@@ -1424,30 +1450,32 @@ async function enterInspect(i) {
   focus = i;
   const b = boxes[i];
   const d = b.display;
-  const fromPos = cam.pos.clone();
-  const fromTarget = cam.target.clone();
-  const p0 = d.position.clone();
-  const yaw0 = d.rotation.y;
-  const s0 = d.scale.x;
+  // The box is inspected on its own, centred, over the dimmed painting. It never travels through the room.
+  d.position.set(0, 0, 0);
+  d.rotation.set(0, 0, 0);
+  d.scale.setScalar(0.001);
   camera.fov = 38;
   cam.az = 0.55;
   cam.el = 0.4;
-  const endTarget = new THREE.Vector3(0, restY(b) * 0.85, 0);
-  cam.target.copy(endTarget);
+  cam.target.set(0, restY(b) * 0.85, 0);
   cam.dist = overviewDist(b);
-  const endPos = orbitPos(new THREE.Vector3());
-  if (hemi) hemi.intensity = 0.55;
-  await tween(700, (p) => {
-    d.position.lerpVectors(p0, new THREE.Vector3(0, 0, 0), p);
-    d.rotation.y = lerp(yaw0, 0, p);
-    d.scale.setScalar(lerp(s0, 1, p));
-    cam.pos.lerpVectors(fromPos, endPos, p);
-    cam.target.lerpVectors(fromTarget, endTarget, p);
-  });
-  view = 'inspect';
-  mode = 'overview';
+  orbitPos(cam.pos);
   cam.offY = 0;
   if (camera.view?.enabled) camera.clearViewOffset();
+  if (hemi) hemi.intensity = 0.9;
+  view = 'inspect';
+  mode = 'overview';
+  setViewClass();
+  art.setMode('inspect');
+  const zoom = art.zoomTo(i);
+  await wait(240);
+  await tween(520, (p) => {
+    const e = 1 - (1 - p) ** 3;
+    d.scale.setScalar(lerp(0.62, 1, e));
+    d.position.y = lerp(-0.35, 0, e);
+    d.rotation.y = lerp(-0.5, 0, e);
+  });
+  await zoom;
   busy = false;
   refreshHud();
 }
@@ -1458,25 +1486,23 @@ async function exitInspect() {
   busy = true;
   const b = boxes[focus];
   const d = b.display;
-  const p0 = d.position.clone();
-  const yaw0 = d.rotation.y;
-  const s0 = d.scale.x;
-  const fromPos = cam.pos.clone();
-  const fromTarget = cam.target.clone();
-  const home = b.home;
-  const end = roomPose();
-  await tween(700, (p) => {
-    d.position.set(lerp(p0.x, home.x, p), lerp(p0.y, home.y, p), lerp(p0.z, home.z, p));
-    d.rotation.y = lerp(yaw0, home.yaw, p);
-    d.scale.setScalar(lerp(s0, home.s, p));
-    cam.pos.lerpVectors(fromPos, end.pos, p);
-    cam.target.lerpVectors(fromTarget, end.target, p);
-    camera.fov = lerp(38, end.fov, p);
+  const zoom = art.zoomOut();
+  await tween(360, (p) => {
+    d.scale.setScalar(lerp(1, 0.6, p));
+    d.position.y = lerp(0, -0.3, p);
   });
-  if (hemi) hemi.intensity = 1.25;
+  d.visible = false;
   view = 'room';
   mode = 'overview';
   cam.offY = 0;
+  setViewClass();
+  await zoom;
+  const home = b.home;
+  d.position.set(home.x, home.y, home.z);
+  d.rotation.set(0, home.yaw, 0);
+  d.scale.setScalar(home.s);
+  if (hemi) hemi.intensity = 1.25;
+  art.setMode('room');
   busy = false;
   applyRoomCamera();
   refreshHud();
@@ -1511,39 +1537,12 @@ function playBeat(id, opt = {}) {
   };
   step();
 }
-function prizeMesh(id) {
-  if (id === 'ledgerSlip' || id === 'receiptTape' || id === 'teethChart') return slipMesh();
-  if (id === 'copperGear') return makeGear(0.16, 8, M.copper);
-  if (id === 'bronzeCog' || id === 'masterCog') return makeGear(0.18, 9, M.brass);
-  if (id === 'countingWheel') {
-    const w = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 8, 16), M.brass);
-    return w;
-  }
-  if (id === 'glassBead') return new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), new THREE.MeshStandardMaterial({ color: 0xbfe7ff, roughness: 0.12 }));
-  return makeKey(id && id.startsWith('floor') ? M.gold : M.brass);
-}
-async function glideBetween(from, to, mesh) {
-  if (!mesh || !from || !to) return;
-  const a = new THREE.Vector3();
-  const bpos = new THREE.Vector3();
-  from.display.getWorldPosition(a);
-  to.display.getWorldPosition(bpos);
-  a.y += 0.9;
-  bpos.y += 0.75;
-  scene.add(mesh);
-  await tween(800, (p) => {
-    mesh.position.lerpVectors(a, bpos, p);
-    mesh.position.y += Math.sin(p * Math.PI) * 0.5;
-    mesh.rotation.y = p * 4;
-  });
-  scene.remove(mesh);
-}
 async function nestToNext(b) {
   if (view === 'inspect') await exitInspect();
   const nb = boxes[cur + 1];
   if (!nb) return;
   const id = b.def.reward === 'casket' ? 'copperGear' : b.def.reward;
-  await glideBetween(b, nb, prizeMesh(id));
+  await art.fly(b.index, nb.index, id);
   cur += 1;
   P().box = cur;
   persist();
@@ -1640,23 +1639,7 @@ async function claimFragment(b) {
   persist();
   const lines = (BEATS[floor.claim] && BEATS[floor.claim].lines) || [];
   if (!REDUCE && lines[0]) say(lines[0], 4200, { story: true, force: true });
-  const crystal = fragmentCrystal(floor.theme.crest);
-  const start = new THREE.Vector3();
-  b.display.getWorldPosition(start);
-  start.y += 1.1;
-  scene.add(crystal);
-  const end = new THREE.Vector3();
-  room.crest.getWorldPosition(end);
-  if (skipSeq) crystal.position.copy(end);
-  else {
-    await tween(1200, (p) => {
-      crystal.position.lerpVectors(start, end, p);
-      crystal.position.y += Math.sin(p * Math.PI) * 0.9;
-      crystal.rotation.y = p * 4;
-    });
-  }
-  room.crest.attach(crystal);
-  crystal.position.set(0, 0, 0.22);
+  if (!skipSeq) await art.flyToDoor(b.index);
   room.crestMat.emissive.setHex(0x3ff0d0);
   room.crestMat.emissiveIntensity = 1.6;
   if (room.socket.material.emissive) {
@@ -1666,8 +1649,9 @@ async function claimFragment(b) {
   room.movers.forEach((obj) => { obj.userData.spin = true; });
   if (lines[1] && !skipSeq && !REDUCE) say(lines[1], 4200, { story: true, force: true });
   Snd.chime();
-  if (skipSeq) room.door.rotation.y = 1.7;
-  else await tween(1100, (p) => { room.door.rotation.y = 1.7 * p; });
+  room.door.rotation.y = 1.7;
+  refreshHud();
+  if (!skipSeq) await art.openDoor();
   if (floor.n === 3 && room.stair) room.stair.visible = true;
   showSkip(false);
   if (REDUCE) {
@@ -1757,42 +1741,17 @@ function pickAtXY(x, y) {
   return null;
 }
 function hitPip(x, y) {
-  if (!pip) return false;
+  if (!pip || view !== 'inspect') return false;
   applyCamera();
   const r = canvas.getBoundingClientRect();
   ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   return ray.intersectObject(pip.root, true).some((h) => shown(h.object));
 }
-function boxIndexOf(obj) {
-  let o = obj;
-  while (o) {
-    if (o.userData && o.userData.boxIndex != null) return o.userData.boxIndex;
-    o = o.parent;
-  }
-  return null;
-}
 function onTapXY(x, y) {
   if (busy || prologueOn) return;
   if (hitPip(x, y)) { whereNext(); return; }
-  if (view === 'room') {
-    applyCamera();
-    const r = canvas.getBoundingClientRect();
-    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    const roots = [room ? room.root : null, ...boxes.map((b) => b.display)].filter(Boolean);
-    const hits = ray.intersectObjects(roots, true);
-    for (const hit of hits) {
-      if (hit.object.userData && hit.object.userData.door) { onDoor(); return; }
-      const idx = boxIndexOf(hit.object);
-      if (idx != null) { enterInspect(idx); return; }
-    }
-    if (room && room.door) {
-      const doorHits = ray.intersectObject(room.door, true);
-      if (doorHits.length) onDoor();
-    }
-    return;
-  }
+  if (view === 'room') return; // the painted room's hotspots handle these taps
   const h = pickAtXY(x, y);
   if (mode === 'casket') {
     const i = h ? choiceIndex(h.obj) : null;
@@ -2034,7 +1993,10 @@ function frame() {
     });
     if (b.slot && b.slot.seated) b.slot.gear.rotation.y = t * 0.7;
   });
+  boxes.forEach((b, i) => { b.display.visible = view === 'inspect' && i === focus; });
+  if (pip) pip.root.visible = view === 'inspect';
   if (room) {
+    room.root.visible = false;
     room.spots.forEach((spot, i) => {
       const state = boxState(i);
       spot.intensity = state === 'active' ? 9 : state === 'solved' ? 1.5 : 0;
@@ -2125,11 +2087,13 @@ function mountFloor(n, opt = {}) {
   save.floor = n;
   const def = floorDef();
   scene.fog.color.set(def.theme.fog);
-  scene.background.set(def.theme.fog);
   sun.color.set(def.theme.keyLight);
   fill.color.set(def.theme.accent);
   room = buildRoom({ ...def.theme, numeral: def.numeral });
+  room.root.visible = false; // kept for state (crest/door) only; the room itself is the painting
   scene.add(room.root);
+  art.setScene(n);
+  art.setMode('room');
   buildBoxes();
   restoreFloor();
   view = 'room';
@@ -2138,6 +2102,7 @@ function mountFloor(n, opt = {}) {
   roomPar.az = 0;
   roomPar.el = 0;
   applyRoomCamera();
+  setViewClass();
   persist();
   refreshHud();
   refreshBag();
@@ -2213,19 +2178,26 @@ async function runPrologue() {
   const badge = bar.querySelector('.badge');
   const fade = $('fade');
   // Dedicated story scene: the cracked Heartstone at the Archive Door.
-  prologue = buildPrologue();
+  prologue = {
+    root: new THREE.Group(),
+    camera: { fov: 38, pos: new THREE.Vector3(0, 2, 9), target: new THREE.Vector3(0, 2, 0) },
+    update() {},
+    pipPose() { return null; },
+    setStage(st) { art.prologueStage(st); },
+  };
   scene.add(prologue.root);
+  art.setScene('prologue');
+  art.setMode('prologue');
   if (room) room.root.visible = false;
   boxes.forEach((b) => { b.display.visible = false; });
   const fogC = scene.fog.color.getHex();
-  const bgC = scene.background.getHex();
   scene.fog.color.set(0x0c0806);
-  scene.background.set(0x0c0806);
   sun.intensity = 0.9;
   if (hemi) hemi.intensity = 0.45;
   const fillI = fill.intensity;
   fill.intensity = 1.5;
   view = 'prologue';
+  setViewClass();
   camera.fov = prologue.camera.fov;
   cam.pos.copy(prologue.camera.pos);
   cam.target.copy(prologue.camera.target);
@@ -2278,7 +2250,9 @@ async function runPrologue() {
   if (room) room.root.visible = true;
   boxes.forEach((b) => { b.display.visible = true; });
   scene.fog.color.setHex(fogC);
-  scene.background.setHex(bgC);
+  art.endPrologue();
+  art.setScene(floorNum);
+  art.setMode('room');
   sun.intensity = 3.6;
   if (hemi) hemi.intensity = 1.25;
   fill.intensity = fillI;
@@ -2286,6 +2260,8 @@ async function runPrologue() {
   mode = 'overview';
   applyRoomCamera();
   prologueOn = false;
+  setViewClass();
+  syncArt();
   document.body.classList.remove('prologue-on');
   if (fade) { await sleep(120); fade.classList.remove('on'); }
   if (boxes[0]) say(boxes[cur].def.intro, 8000);
@@ -2339,6 +2315,7 @@ function wireChrome() {
   updatePip(0);
   wireChrome();
   frame();
+  await Promise.race([art.ready, sleep(4000)]);
   const loading = $('loading');
   loading.classList.add('gone');
   setTimeout(() => { loading.hidden = true; }, 700);
@@ -2457,6 +2434,7 @@ if (DEBUG) {
     view: () => view,
     floor: () => floorNum,
     boxStates: () => boxes.map((b, i) => boxState(i)),
+    artSpots: () => art.debugSpots(),
     fragments: () => [...save.fragments],
     skipStory: () => { skipSeq = true; prologueOn = false; const bar = $('prologue'); if (bar) bar.hidden = true; },
     grant: (id) => giveItem(id),

@@ -133,3 +133,59 @@ body.prologue-on #pip,body.prologue-on #tip,body.prologue-on #hud,body.prologue-
   #bagpop{top:46px;max-height:42vh}
   #tip{font-size:12px}
 }
+
+/* ---------- Illustrated diorama layer ---------- */
+#scene{z-index:1;background:transparent}
+body.view-room #scene,body.view-prologue #scene{pointer-events:none}
+#art{position:fixed;inset:0;z-index:0;overflow:hidden;background:#120d0a;touch-action:none;--glow:255,200,120}
+#art .artbg{position:absolute;inset:-6%;background:center/cover no-repeat;filter:blur(20px) brightness(.62) saturate(1.15);transform:scale(1.08)}
+#art:not(.portrait) .artbg{display:none}
+#art .artcam{position:absolute;inset:0;transition:transform .68s cubic-bezier(.65,0,.35,1),filter .68s ease;will-change:transform,filter}
+#art.zoomed .artcam{transform:scale(1.85);filter:blur(7px) brightness(.4) saturate(.85)}
+#art .artstage{position:absolute;transform-origin:50% 50%;will-change:transform}
+#art.portrait .artstage{-webkit-mask-image:linear-gradient(#0000,#000 9%,#000 91%,#0000);mask-image:linear-gradient(#0000,#000 9%,#000 91%,#0000)}
+#art .artimg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none;border-radius:inherit}
+#art .artfx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen}
+#art .artvignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,#0000 55%,#0a0604aa 100%);transition:background .68s ease}
+#art.zoomed .artvignette{background:radial-gradient(ellipse at 50% 50%,rgba(var(--glow),.16) 0%,#0a060455 45%,#0a0604cc 100%)}
+#art .hotspots{position:absolute;inset:0}
+#art[data-mode="prologue"] .hotspots,#art.zoomed .hotspots{opacity:0;pointer-events:none}
+#art .hotspots{transition:opacity .4s}
+.hs{position:absolute;transform:translate(-50%,-50%);background:transparent;border:0;padding:0;border-radius:18%;color:#f6dfa6;cursor:pointer;outline:none}
+.hs:active{transform:translate(-50%,-50%) scale(.985)}
+.hs .ring{position:absolute;inset:4%;border-radius:22%;border:2px solid rgba(var(--glow),0);box-shadow:0 0 0 0 rgba(var(--glow),0);transition:border-color .25s,box-shadow .25s,background .25s}
+.hs-door .ring{border-radius:48% 48% 8% 8%/30% 30% 4% 4%}
+.hs-pip .ring{border-radius:50%}
+.hs .pill{position:absolute;left:50%;top:calc(100% + 4px);transform:translate(-50%,4px);white-space:nowrap;display:flex;align-items:center;gap:6px;font-size:13px;line-height:1;padding:6px 10px 6px 6px;border-radius:999px;background:#1d140de8;border:1px solid #c9a04a;box-shadow:0 4px 14px #0009;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+.hs .pill i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:#c9a04a;color:#1d140d;font-size:11px;font-weight:bold}
+.hs .pill em{font-style:normal;color:#7ff5dc;font-size:12px}
+.hs-door .pill,.hs-pip .pill{padding:6px 10px}
+.hs-door .pill{top:auto;bottom:6%}
+.hs .check{position:absolute;right:2%;top:2%;width:26px;height:26px;border-radius:50%;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,#fff3c4,#e9b949 55%,#8a6420);color:#3a2408;font-size:15px;font-weight:bold;box-shadow:0 0 14px #ffd36a,0 2px 6px #000a}
+.hs:hover .ring,.hs:focus-visible .ring{border-color:rgba(var(--glow),.85);box-shadow:0 0 18px 2px rgba(var(--glow),.45),inset 0 0 18px rgba(var(--glow),.25)}
+.hs:hover .pill,.hs:focus-visible .pill{opacity:1;transform:translate(-50%,0)}
+.hs:focus-visible .ring{border-style:dashed}
+.hs-box[data-state="active"] .ring{border-color:rgba(var(--glow),.7);animation:hsPulse 2.2s ease-in-out infinite}
+.hs-box[data-state="active"] .pill{opacity:1;transform:translate(-50%,0);border-color:rgba(var(--glow),.9)}
+.hs-box[data-state="solved"] .check{display:flex}
+.hs-box[data-state="solved"] .ring{border-color:#ffd36a66;box-shadow:0 0 16px #ffd36a33}
+.hs-box[data-state="solved"] .pill em{color:#ffd36a}
+.hs-box[data-state="dormant"]{cursor:default}
+.hs-box[data-state="dormant"] .pill em{color:#c9a04a99}
+.hs-box.niche .pill{font-size:12px}
+.hs.shake{animation:hsShake .5s ease}
+.hs-door .shimmer{position:absolute;inset:6% 10% 2%;border-radius:48% 48% 6% 6%/28% 28% 4% 4%;opacity:0;pointer-events:none;background:linear-gradient(115deg,#0000 30%,#fff3c477 45%,#ffd36a55 50%,#0000 65%) 0 0/250% 100%,radial-gradient(ellipse at 50% 60%,#ffe6a866,#0000 70%);transition:opacity .6s}
+.hs-door.open .shimmer{opacity:1;animation:shimmer 3.2s linear infinite}
+.hs-door.open .ring{border-color:#ffd36acc;box-shadow:0 0 26px 4px #ffd36a66,inset 0 0 26px #ffd36a44;animation:hsPulseGold 2.4s ease-in-out infinite}
+.hs-door.open .pill{opacity:1;transform:translate(-50%,0);border-color:#ffd36a;color:#fff1c2}
+.hs-door.opening .shimmer{opacity:1;animation:shimmer .9s linear infinite}
+.flyer{position:absolute;width:2.2%;aspect-ratio:1;pointer-events:none;border-radius:30%;z-index:3}
+.flyer.prize{background:radial-gradient(circle at 35% 30%,#fff6d0,#f0c560 50%,#9a6a1c);box-shadow:0 0 18px 6px #ffd36a99}
+.flyer.fragment{width:2.6%;border-radius:12%;background:linear-gradient(135deg,#e8fffb,#3ff0d0 55%,#0d5c52);box-shadow:0 0 26px 10px #3ff0d0aa}
+@keyframes hsPulse{0%,100%{box-shadow:0 0 10px 0 rgba(var(--glow),.35),inset 0 0 10px rgba(var(--glow),.12);transform:scale(1)}50%{box-shadow:0 0 26px 6px rgba(var(--glow),.55),inset 0 0 22px rgba(var(--glow),.25);transform:scale(1.025)}}
+@keyframes hsPulseGold{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
+@keyframes hsShake{0%,100%{transform:translate(-50%,-50%)}20%{transform:translate(-53%,-50%) rotate(-2deg)}40%{transform:translate(-47%,-50%) rotate(2deg)}60%{transform:translate(-52%,-50%) rotate(-1deg)}80%{transform:translate(-48%,-50%)}}
+@keyframes shimmer{from{background-position:120% 0,0 0}to{background-position:-130% 0,0 0}}
+@media (max-width:520px){.hs .pill{font-size:11.5px;padding:5px 8px 5px 5px}.hs .check{width:20px;height:20px;font-size:12px}}
+@media (prefers-reduced-motion:reduce){#art .artcam{transition:none}.hs-box[data-state="active"] .ring,.hs-door.open .shimmer{animation:none}}
+
