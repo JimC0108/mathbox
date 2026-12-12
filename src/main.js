@@ -1,7 +1,7 @@
 // MathBox — Prologue and Floors 1–3. Plain JS + local Three.js, no build step.
 import * as THREE from './vendor/three.module.js';
 import { generate, setData, fmt, clueQuestion } from './questions.js';
-import { SAVE_KEY, LEGACY_KEY, emptySave, loadGame, applyWrites, isFragmentId, fragmentNumber, isKeyId, hasProgress } from './save.js';
+import { SAVE_KEY, emptySave, loadGame, applyWrites, isFragmentId, fragmentNumber, isKeyId, resetProgress, titleReadout } from './save.js';
 import { FLOORS, ITEMS, floorByNumber, TOWER, ROMAN } from './floors.js';
 import { BEATS, FRAGMENT_CODEX, see } from './story.js';
 import { SLOTS, buildRoom } from './rooms/shell.js';
@@ -1820,7 +1820,7 @@ function hitPip(x, y) {
   return ray.intersectObject(pip.root, true).some((h) => shown(h.object));
 }
 function onTapXY(x, y) {
-  if (busy || prologueOn) return;
+  if (busy || prologueOn || titleOn) return;
   if (hitPip(x, y)) { whereNext(); return; }
   if (view === 'room') return; // the painted room's hotspots handle these taps
   const h = pickAtXY(x, y);
@@ -1858,7 +1858,7 @@ function showTeaser() {
 }
 function beginPointer(x, y, kind, pointerId) {
   Snd.unlock();
-  if (prologueOn) return;
+  if (prologueOn || titleOn) return;
   if ($('archivepop') && !$('archivepop').hidden) { $('archivepop').hidden = true; return; }
   if (pd) return;
   pd = { x, y, t: performance.now(), id: pointerId, kind, moved: 0 };
@@ -1956,7 +1956,7 @@ $('snd').addEventListener('click', () => { Snd.unlock(); $('snd').textContent = 
 let armed = 0;
 $('restart').addEventListener('click', () => {
   if (performance.now() - armed < 3000) {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(emptySave())); } catch (e) { /* private */ }
+    resetProgress(localStorage);
     location.reload();
     return;
   }
@@ -1966,12 +1966,14 @@ $('restart').addEventListener('click', () => {
   setTimeout(() => $('restart').classList.remove('arm'), 3000);
 });
 $('again').addEventListener('click', () => {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(emptySave())); } catch (e) { /* private */ }
+  resetProgress(localStorage);
   location.reload();
 });
 addEventListener('resize', resize);
 addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || busy) return;
+  if (e.key !== 'Escape') return;
+  if ($('settings') && !$('settings').hidden) { closeSettings(); return; }
+  if (busy || titleOn) return;
   if (mode === 'zoom') zoomOut();
   else if (view === 'inspect') exitInspect();
 });
@@ -2345,10 +2347,10 @@ async function runPrologue(opt = {}) {
 let titleOn = false;
 let titleBusy = false;
 function updateTitle() {
-  const floor = floorDef();
-  $('tfloor').textContent = 'Floor ' + ROMAN[floorNum - 1] + ' — ' + floor.name;
-  $('tfrags').textContent = save.fragments.length + ' / 10 Fragments';
-  $('tplay').textContent = hasProgress(save) ? 'Continue' : 'Play';
+  const card = titleReadout({ ...save, floor: floorNum });
+  $('tfloor').textContent = card.floorText;
+  $('tfrags').textContent = card.fragmentText;
+  $('tplay').textContent = card.label;
   const on = Snd.on;
   const ts = $('tsnd');
   ts.classList.toggle('muted', !on);
@@ -2443,6 +2445,51 @@ async function replayFromTitle() {
   setViewClass();
   runPrologue({ to: 'title' });
 }
+function closeOverlays() {
+  ['archivepop', 'bagpop', 'toast', 'teaser', 'panel', 'done', 'storyskip'].forEach((id) => {
+    const el = $(id);
+    if (el) el.hidden = true;
+  });
+  if ($('try')) $('try').hidden = false;
+  if ($('back')) $('back').hidden = false;
+  if (ui.tip) ui.tip.hidden = false;
+  pendingSlot = null;
+}
+function openSettings() {
+  Snd.unlock();
+  $('sconfirm').hidden = true;
+  $('settings').hidden = false;
+  if ($('sclose')) $('sclose').focus({ preventScroll: true });
+}
+function closeSettings() {
+  $('settings').hidden = true;
+  $('sconfirm').hidden = true;
+  if (titleOn && $('tsettings')) $('tsettings').focus({ preventScroll: true });
+}
+async function returnToTitle() {
+  if (prologueOn || titleBusy) return;
+  Snd.unlock();
+  closeSettings();
+  closeOverlays();
+  persist();
+  if (mode === 'casket' && boxes[2] && boxes[2].casket) {
+    boxes[2].casket.group.visible = false;
+    mode = 'overview';
+    current = null;
+  } else {
+    if (mode === 'zoom') { try { await zoomOut(); } catch (e) { /* already leaving */ } }
+    if (view === 'inspect') { try { await exitInspect(); } catch (e) { /* already in the room */ } }
+  }
+  enterTitle();
+}
+function freshArchive() {
+  const wiped = resetProgress(localStorage);
+  save = wiped.save;
+  closeSettings();
+  closeOverlays();
+  mountFloor(1, { quiet: true });
+  enterTitle();
+}
 function wireTitle() {
   $('tplay').addEventListener('click', playFromTitle);
   $('treplay').addEventListener('click', replayFromTitle);
@@ -2450,17 +2497,16 @@ function wireTitle() {
   $('tsnd').addEventListener('click', setSound);
   $('ssound').addEventListener('click', setSound);
   $('tmap').addEventListener('click', () => { Snd.unlock(); openArchive('floors'); });
-  const closeSettings = () => { $('settings').hidden = true; $('sconfirm').hidden = true; $('tsettings').focus({ preventScroll: true }); };
-  $('tsettings').addEventListener('click', () => { Snd.unlock(); $('sconfirm').hidden = true; $('settings').hidden = false; $('sclose').focus({ preventScroll: true }); });
+  $('tsettings').addEventListener('click', openSettings);
+  const hudSettings = $('settingsbtn');
+  if (hudSettings) hudSettings.addEventListener('click', openSettings);
+  const toTitle = $('totitle');
+  if (toTitle) toTitle.addEventListener('click', () => { returnToTitle(); });
   $('sclose').addEventListener('click', closeSettings);
   $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) closeSettings(); });
   $('sreset').addEventListener('click', () => { $('sconfirm').hidden = false; });
   $('sresetno').addEventListener('click', () => { $('sconfirm').hidden = true; });
-  $('sresetyes').addEventListener('click', () => {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(emptySave())); } catch (e) { /* private */ }
-    location.reload();
-  });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && titleOn && !$('settings').hidden) closeSettings(); });
+  $('sresetyes').addEventListener('click', freshArchive);
   addEventListener('pointerdown', () => Snd.unlock(), { once: true });
 }
 function wireChrome() {

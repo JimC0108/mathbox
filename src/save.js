@@ -1,9 +1,10 @@
 // Save v0.2. Reads a legacy v0.1 save, never deletes it, and writes mathbox.v0.2.save.
-import { FLOOR1_MECH_IDS, V1_ITEMS, FLOOR_ITEMS, KEY_ITEMS, FRAGMENT_ITEMS, FLOOR1_STORY } from './floors.js';
+import { FLOOR1_MECH_IDS, V1_ITEMS, FLOOR_ITEMS, KEY_ITEMS, FRAGMENT_ITEMS, FLOOR1_STORY, floorByNumber, ROMAN } from './floors.js';
 
 export const SAVE_KEY = 'mathbox.v0.2.save';
 export const LEGACY_KEY = 'mathbox.v0.1.save';
 export const BACKUP_KEY = 'mathbox.v0.1.backup';
+export const SOUND_KEY = 'mathbox.sound';
 
 const uniq = (arr) => [...new Set(arr)];
 
@@ -36,8 +37,62 @@ export function emptySave() {
 /** True when the player has done anything worth continuing (drives Play vs Continue on the title screen). */
 export function hasProgress(save) {
   if (!save) return false;
+  if (Number(save.floor) > 1) return true;
   if ((save.fragments && save.fragments.length) || (save.placed && save.placed.length) || (save.keys && save.keys.length)) return true;
-  return Object.values(save.floors || {}).some((f) => f && (f.done || f.box > 0 || (f.solved && f.solved.length) || (f.items && f.items.length)));
+  return Object.values(save.floors || {}).some((f) => f && (f.done || f.box > 0 || (f.solved && f.solved.length) || (f.items && f.items.length) || (f.used && f.used.length) || f.code != null));
+}
+
+/** Strings the title screen shows for this save. Does not mutate it. */
+export function titleReadout(save) {
+  const safe = save && save.floors ? save : emptySave();
+  const n = safe.floor === 2 || safe.floor === 3 ? safe.floor : 1;
+  const floor = floorByNumber(n) || floorByNumber(1);
+  const roman = (floor && floor.numeral) || ROMAN[n - 1] || 'I';
+  const count = Array.isArray(safe.fragments) ? safe.fragments.length : 0;
+  return {
+    label: hasProgress(safe) ? 'Continue' : 'Play',
+    fragments: count,
+    fragmentText: `${count} / 10 Fragments`,
+    floor: n,
+    floorText: `Floor ${roman} — ${floor ? floor.name : ''}`,
+  };
+}
+
+function storageKeys(storage) {
+  if (!storage || typeof storage.length !== 'number' || typeof storage.key !== 'function') return [];
+  const keys = [];
+  for (let i = 0; i < storage.length; i += 1) {
+    const key = storage.key(i);
+    if (typeof key === 'string') keys.push(key);
+  }
+  return keys;
+}
+
+/** Every persisted MathBox key except the sound preference. */
+export function listProgressKeys(storage) {
+  const keys = new Set([SAVE_KEY, LEGACY_KEY, BACKUP_KEY]);
+  storageKeys(storage).forEach((key) => {
+    if (key.startsWith('mathbox.') && key !== SOUND_KEY) keys.add(key);
+  });
+  return [...keys];
+}
+
+/**
+ * Wipe saved progress and write a fresh v0.2 save.
+ * Legacy and backup keys are removed so the next load cannot migrate them back.
+ * The sound preference is left untouched.
+ */
+export function resetProgress(storage) {
+  const save = emptySave();
+  const errors = [];
+  if (!storage || typeof storage.removeItem !== 'function') return { save, errors };
+  listProgressKeys(storage).forEach((key) => {
+    try { storage.removeItem(key); }
+    catch (e) { errors.push(String(e && e.message || e)); }
+  });
+  try { storage.setItem(SAVE_KEY, JSON.stringify(save)); }
+  catch (e) { errors.push(String(e && e.message || e)); }
+  return { save, errors };
 }
 
 function addIds(solved, ids) {
